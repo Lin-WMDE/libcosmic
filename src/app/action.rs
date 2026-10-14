@@ -73,6 +73,8 @@ pub enum Action {
     WindowingSystemInitialized,
     /// Blur support enabled
     BlurEnabled,
+    /// WMDE: the compositor's backdrop switch changed.
+    CompBackdrop(bool),
     /// Updates the window maximized state
     WindowMaximized(iced::window::Id, bool),
     /// Updates the tracked window geometry.
