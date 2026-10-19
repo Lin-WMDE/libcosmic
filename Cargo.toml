@@ -133,6 +133,10 @@ i18n-embed = { version = "0.16.0", features = [
 ] }
 i18n-embed-fl = "0.10"
 rust-embed = "8.11.0"
+# WMDE: locale-aware numbers for the size formatter in src/units.rs. The separate crates, not
+# the `icu` umbrella, which would pull in calendars.
+icu_decimal = "2.2"
+icu_locale_core = "2.2"
 css-color = "0.2.8"
 derive_setters = "0.1.9"
 futures = "0.3"
