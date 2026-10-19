@@ -468,6 +468,16 @@ impl Core {
         &self.focused_window
     }
 
+    /// WMDE: whether the main window or a popup of it has the focus - the rule the title bar
+    /// dims by. Apps that draw their own tabs into the title bar dim them by it too.
+    #[must_use]
+    #[inline]
+    pub fn main_window_focused(&self) -> bool {
+        self.focused_window
+            .iter()
+            .any(|id| Some(*id) == self.main_window_id())
+    }
+
     /// Whether the application should use a dark theme, according to the system
     #[must_use]
     #[inline]

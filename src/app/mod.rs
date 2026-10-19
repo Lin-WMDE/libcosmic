@@ -698,10 +698,7 @@ impl<App: Application> ApplicationExt for App {
         let backdrop = core.backdrop();
         let show_context = core.window.show_context;
         let nav_bar_active = core.nav_bar_active();
-        let focused = core
-            .focus_chain()
-            .iter()
-            .any(|i| Some(*i) == core.main_window_id());
+        let focused = core.main_window_focused();
 
         let border_padding = core
             .window

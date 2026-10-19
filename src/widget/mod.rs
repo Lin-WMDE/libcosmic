@@ -228,6 +228,7 @@ mod header_bar;
 #[doc(inline)]
 pub use header_bar::{
     HeaderBar, header_bar, strip_class as header_strip_class, strip_color as header_strip_color,
+    unfocused_color as header_unfocused_color,
 };
 
 pub mod icon;

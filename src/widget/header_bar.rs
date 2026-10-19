@@ -30,6 +30,16 @@ pub fn strip_color(theme: &crate::Theme) -> iced::Color {
     theme.cosmic().primary(theme.transparent).base.into()
 }
 
+/// WMDE: the dimmed tone of a title bar whose window has no focus - the title and icons of
+/// the `HeaderBar` container and the caption glyphs use it. Tabs an app draws into the title
+/// bar take it as well, so the whole bar dims as one.
+#[must_use]
+pub fn unfocused_color(theme: &crate::Theme) -> iced::Color {
+    use crate::ext::ColorExt;
+    let container = theme.cosmic().background(theme.transparent);
+    iced::Color::from(container.component.on).blend_alpha(container.base.into(), 0.5)
+}
+
 #[must_use]
 pub fn header_bar<'a, Message>() -> HeaderBar<'a, Message> {
     HeaderBar {
