@@ -566,6 +566,18 @@ pub fn update<
 ) {
     let state = state();
 
+    // WMDE: the compositor dismissed our popup (Esc, a click into another client): nothing else
+    // tells this state about it, and a stale `is_open` would swallow the next click. The id
+    // check keeps a late Done of an older popup from closing a list opened again since.
+    #[cfg(wayland_platform)]
+    if let Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(
+        iced::event::wayland::Event::Popup(iced::event::wayland::PopupEvent::Done, _, popup),
+    )) = event
+        && *popup == state.popup_id
+    {
+        state.is_open.store(false, Ordering::Relaxed);
+    }
+
     let open = |shell: &mut Shell<'_, Message>,
                 state: &mut State,
                 on_selected: Arc<dyn Fn(usize) -> Message + Send + Sync + 'static>| {
