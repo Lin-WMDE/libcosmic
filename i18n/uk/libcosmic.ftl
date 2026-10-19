@@ -42,3 +42,11 @@ cut = Вирізати
 copy = Копіювати
 paste = Вставити
 select-all = Виділити все
+
+## WMDE: розміри, див. src/units.rs
+size-b = { $value } Б
+size-kb = { $value } КБ
+size-mb = { $value } МБ
+size-gb = { $value } ГБ
+size-tb = { $value } ТБ
+size-rate = { $size }/с

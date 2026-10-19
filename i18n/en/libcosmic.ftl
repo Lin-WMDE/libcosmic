@@ -45,3 +45,11 @@ cut = Cut
 copy = Copy
 paste = Paste
 select-all = Select All
+
+## WMDE: sizes, see src/units.rs
+size-b = { $value } B
+size-kb = { $value } KB
+size-mb = { $value } MB
+size-gb = { $value } GB
+size-tb = { $value } TB
+size-rate = { $size }/s
