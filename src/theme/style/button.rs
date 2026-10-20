@@ -256,8 +256,10 @@ pub fn appearance(
                 appearance.background = Some(Background::Color(
                     cosmic.primary(theme.transparent).component.hover.into(),
                 ));
-                appearance.icon_color = Some(cosmic.accent.base.into());
-                appearance.text_color = Some(cosmic.accent_text_color().into());
+                // WMDE: the text of a selected row stays neutral. Since 1.11 the
+                // default container no longer resets it, so the accent would reach the cells.
+                appearance.icon_color = Some(component.on.into());
+                appearance.text_color = Some(component.on.into());
             } else {
                 appearance.background = Some(Background::Color(background));
                 appearance.icon_color = Some(component.on.into());
