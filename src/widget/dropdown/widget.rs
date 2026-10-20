@@ -642,7 +642,11 @@ pub fn update<
                     ..Default::default()
                 },
                 parent_size: None,
-                grab: false,
+                // WMDE: upstream 1.11 drops the grab and closes on Esc in the widget instead.
+                // Without a grab the compositor sends popup_done only when the parent dies, so
+                // a click into another window, the panel or the desktop no longer closes the
+                // list. With it the compositor dismisses it.
+                grab: true,
                 close_with_children: true,
             }
                 },
