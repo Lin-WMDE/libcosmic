@@ -485,7 +485,24 @@ impl iced_container::Catalog for Theme {
         let window_corner_radius = cosmic.radius_s();
 
         match class {
-            Container::Transparent => iced_container::Style::default(),
+            // WMDE: upstream 1.11 made this Style::default(), so text in a plain container
+            // takes the window's background.on (#FFFFFF in the dark theme) instead of the
+            // component text colour (#DEDEDE) the stack is measured against.
+            Container::Transparent => {
+                let component = &self.current_container().component;
+
+                iced_container::Style {
+                    icon_color: Some(component.on.into()),
+                    text_color: Some(component.on.into()),
+                    background: None,
+                    border: Border {
+                        radius: 0.into(),
+                        ..Default::default()
+                    },
+                    shadow: Shadow::default(),
+                    snap: true,
+                }
+            }
 
             Container::Custom(f) => f(self),
 
