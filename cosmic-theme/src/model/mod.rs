@@ -12,3 +12,5 @@ mod derivation;
 mod mode;
 mod spacing;
 mod theme;
+// WMDE: the stack's own additions to the derivation.
+pub mod wmde;
