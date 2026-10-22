@@ -955,14 +955,16 @@ pub struct ThemeBuilder {
 
 impl Default for ThemeBuilder {
     fn default() -> Self {
+        // WMDE: start from the window background and card the stack ships, not the palette's.
+        let (bg_color, primary_container_bg) = super::wmde::surfaces(true);
         Self {
             palette: DARK_PALETTE.to_owned(),
             spacing: Spacing::default(),
             corner_radii: CornerRadii::default(),
             neutral_tint: Default::default(),
             text_tint: Default::default(),
-            bg_color: Default::default(),
-            primary_container_bg: Default::default(),
+            bg_color,
+            primary_container_bg,
             secondary_container_bg: Default::default(),
             accent: Default::default(),
             success: Default::default(),
@@ -987,46 +989,39 @@ impl ThemeBuilder {
     #[inline]
     /// Get a builder that is initialized with the default dark theme
     pub fn dark() -> Self {
-        Self {
-            palette: DARK_PALETTE.to_owned(),
-            ..Default::default()
-        }
+        Self::palette(DARK_PALETTE.to_owned())
     }
 
     #[inline]
     /// Get a builder that is initialized with the default light theme
     pub fn light() -> Self {
-        Self {
-            palette: LIGHT_PALETTE.to_owned(),
-            ..Default::default()
-        }
+        Self::palette(LIGHT_PALETTE.to_owned())
     }
 
     #[inline]
     /// Get a builder that is initialized with the default dark high contrast theme
     pub fn dark_high_contrast() -> Self {
         let palette: CosmicPalette = DARK_PALETTE.to_owned();
-        Self {
-            palette: CosmicPalette::HighContrastDark(palette.inner()),
-            ..Default::default()
-        }
+        Self::palette(CosmicPalette::HighContrastDark(palette.inner()))
     }
 
     #[inline]
     /// Get a builder that is initialized with the default light high contrast theme
     pub fn light_high_contrast() -> Self {
         let palette: CosmicPalette = LIGHT_PALETTE.to_owned();
-        Self {
-            palette: CosmicPalette::HighContrastLight(palette.inner()),
-            ..Default::default()
-        }
+        Self::palette(CosmicPalette::HighContrastLight(palette.inner()))
     }
 
     #[inline]
     /// Get a builder that is initialized with the provided palette
     pub fn palette(palette: CosmicPalette) -> Self {
+        // WMDE: every constructor lands here, so reset and the built-in themes start from the
+        // window background the stack ships for this palette's mode.
+        let (bg_color, primary_container_bg) = super::wmde::surfaces(palette.is_dark());
         Self {
             palette,
+            bg_color,
+            primary_container_bg,
             ..Default::default()
         }
     }
@@ -1690,6 +1685,8 @@ impl ThemeBuilder {
             alpha: ICON_SELECTION_ALPHA,
             ..accent
         };
+        // WMDE: the measured window layer and the list row hover, see `wmde::finish`.
+        super::wmde::finish(&mut theme);
         theme
     }
 
