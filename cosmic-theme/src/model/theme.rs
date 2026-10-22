@@ -147,7 +147,21 @@ pub struct Theme {
     /// Defaults to `(0, 0, 0, 0)`, which keeps the toolkit default; set any
     /// non-zero value in the theme to override it (header height follows).
     pub header_padding: (u16, u16, u16, u16),
+    /// WMDE: the fill of a selected icon - the Files grid, the desktop, the Icons look of the
+    /// window switcher. Its line is the same colour opaque, a hovered or dragged-over icon
+    /// takes half its alpha. Derived from the accent by [`ThemeBuilder::build`]. The serde
+    /// default keeps a whole theme sent by an older build readable (the greeter's user data).
+    #[serde(with = "color_serde", default = "no_icon_selection")]
+    #[cosmic_config_entry(with = ColorRepr)]
+    pub icon_selection: Srgba,
 }
+
+fn no_icon_selection() -> Srgba {
+    Srgba::new(0., 0., 0., 0.)
+}
+
+/// WMDE: alpha of [`Theme::icon_selection`] over the accent, measured off a KDE icon selection.
+pub const ICON_SELECTION_ALPHA: f32 = 0.30;
 
 impl Default for Theme {
     #[inline]
@@ -1661,9 +1675,21 @@ impl ThemeBuilder {
             // bar has no bottom padding and title-bar tabs sit flush on the strip below
             // (removes the dark gap between the active tab and the menu row in Files).
             header_padding: (7, 7, 0, 7),
+            icon_selection: no_icon_selection(),
         };
         theme.spacing = spacing;
         theme.corner_radii = corner_radii;
+        // WMDE: the accent as text reads it - lightened on a dark background, where the
+        // accent itself at 30 % sinks into a hole rather than a highlight.
+        let accent = if theme.is_dark {
+            theme.accent_text_color()
+        } else {
+            theme.accent_color()
+        };
+        theme.icon_selection = Srgba {
+            alpha: ICON_SELECTION_ALPHA,
+            ..accent
+        };
         theme
     }
 
@@ -1852,5 +1878,42 @@ impl Default for AlphaMap {
             extremely_high: 0.62308,
             extremely_high_2: 0.6,
         }
+    }
+}
+
+// WMDE: the stack-specific fields the derivation adds.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex(c: Srgba) -> (u8, u8, u8) {
+        let c: Srgba<u8> = c.into_format();
+        (c.red, c.green, c.blue)
+    }
+
+    #[test]
+    fn icon_selection_is_the_readable_accent_at_thirty_percent() {
+        let accent = Srgb::new(0x00 as f32 / 255., 0x78 as f32 / 255., 0xD7 as f32 / 255.);
+
+        let mut dark = ThemeBuilder::dark();
+        dark.accent = Some(accent);
+        dark.bg_color = Some(Srgba::new(
+            0x20 as f32 / 255.,
+            0x20 as f32 / 255.,
+            0x20 as f32 / 255.,
+            1.,
+        ));
+        let dark = dark.build();
+        assert_eq!(dark.icon_selection.alpha, ICON_SELECTION_ALPHA);
+        // Dark: the lightened accent text, not the accent.
+        assert_eq!(hex(dark.icon_selection), hex(dark.accent_text_color()));
+        assert_ne!(hex(dark.icon_selection), hex(dark.accent_color()));
+
+        let mut light = ThemeBuilder::light();
+        light.accent = Some(accent);
+        light.bg_color = Some(Srgba::new(1., 1., 1., 1.));
+        let light = light.build();
+        assert_eq!(light.icon_selection.alpha, ICON_SELECTION_ALPHA);
+        assert_eq!(hex(light.icon_selection), (0x00, 0x78, 0xD7));
     }
 }
