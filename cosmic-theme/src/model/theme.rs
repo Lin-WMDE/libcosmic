@@ -240,10 +240,9 @@ impl Theme {
     #[inline]
     /// WMDE: mutable counterpart of [`Self::background`].
     ///
-    /// Exists for `tools/wmde-theme-gen`, which bakes the shipped palettes: a few
-    /// window-layer values are measured off the Windows 11 reference screenshots
-    /// and cannot be expressed through `ThemeBuilder`, so they are written over
-    /// the derived ones after `build()`.
+    /// Exists for [`wmde`](super::wmde): a few window-layer values are measured off the
+    /// Windows 11 reference screenshots and cannot be expressed through `ThemeBuilder`, so
+    /// `build()` writes them over the derived ones.
     pub fn background_mut(&mut self, transparent: bool) -> &mut Container {
         if transparent {
             &mut self.transparent_background
