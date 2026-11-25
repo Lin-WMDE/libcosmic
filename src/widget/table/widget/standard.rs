@@ -174,6 +174,9 @@ where
                                     .apply(Element::from)
                             })
                             .apply(widget::row::with_children)
+                            // WMDE: a cell without an icon is shorter than one with it; centred,
+                            // its text stands on the same line as the text beside the icon.
+                            .align_y(Alignment::Center)
                             // A row is a list row, so it is a `ListItem` button and not a
                             // painted container: that is what carries the pointer highlight,
                             // the pressed fill and the square corners the rest of the stack's
