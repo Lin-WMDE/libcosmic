@@ -30,7 +30,8 @@ pub struct Dialog {
 
     /// Sets the starting directory of the dialog.
     #[setters(into, strip_option)]
-    #[allow(dead_code)] // TODO: ashpd does not expose this yet
+    // WMDE: the portal now sends it as `current_folder`; still dead without both backends.
+    #[allow(dead_code)]
     directory: Option<PathBuf>,
 
     /// Set starting file name of the dialog.
@@ -142,6 +143,7 @@ mod portal {
     use super::Dialog;
     use crate::dialog::file_chooser::{Error, parse_uri};
     use ashpd::desktop::file_chooser::SelectedFiles;
+    use std::path::Path;
     use url::Url;
 
     fn error_or_cancel(error: ashpd::Error) -> Error {
@@ -169,6 +171,10 @@ mod portal {
             .choices(dialog.choices)
             .filters(dialog.filters)
             .current_filter(dialog.current_filter)
+            // WMDE: the starting folder reaches the portal, as the save dialog's does; without
+            // it every open dialog started wherever the portal last was.
+            .current_folder::<&Path>(dialog.directory.as_deref())
+            .map_err(Error::SetDirectory)?
             .send()
             .await
             .map_err(error_or_cancel)
