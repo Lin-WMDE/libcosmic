@@ -147,6 +147,12 @@ mod ext;
 
 pub mod font;
 
+// WMDE: upstream moved this into the cosmic-launch crate. The About window (app/about_window.rs)
+// still opens its links with it, and keeping these few lines here spares every app with an
+// About window the cosmic-launch dependency tree.
+#[cfg(all(feature = "process", not(windows)))]
+pub mod process;
+
 #[doc(inline)]
 pub use iced;
 
@@ -157,9 +163,6 @@ mod localize;
 
 #[cfg(all(target_env = "gnu", not(target_os = "windows")))]
 pub(crate) mod malloc;
-
-#[cfg(all(feature = "process", not(windows)))]
-pub mod process;
 
 #[doc(inline)]
 #[cfg(wayland_platform)]

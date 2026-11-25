@@ -93,11 +93,11 @@ impl Named {
             lookup.find()
         };
 
-        let theme = crate::icon_theme::DEFAULT.lock().unwrap();
-        let themes = if theme.as_ref() == crate::icon_theme::COSMIC {
-            vec![theme.as_ref()]
+        let theme = crate::icon_theme::default();
+        let themes = if theme == crate::icon_theme::COSMIC {
+            vec![theme.as_str()]
         } else {
-            vec![theme.as_ref(), crate::icon_theme::COSMIC]
+            vec![theme.as_str(), crate::icon_theme::COSMIC]
         };
 
         let mut result = themes.iter().find_map(|t| locate(t, name));
@@ -134,6 +134,10 @@ impl Named {
     #[inline]
     pub fn handle(self) -> Handle {
         let name = self.name.clone();
+        let source = super::handle::Source {
+            named: self.clone(),
+            theme: crate::icon_theme::default(),
+        };
         Handle {
             symbolic: self.symbolic,
             data: if let Some(path) = self.path() {
@@ -144,6 +148,7 @@ impl Named {
                     super::Data::Svg(iced_core::svg::Handle::from_memory(bytes))
                 })
             },
+            source: Some(source),
         }
     }
 
