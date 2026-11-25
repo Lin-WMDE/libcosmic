@@ -51,7 +51,9 @@ debug = ["iced/debug"]
 # Enables pipewire support in ashpd, if ashpd is enabled
 pipewire = ["ashpd?/pipewire"]
 # Enables process spawning helper
-process = ["dep:libc", "dep:rustix"]
+# WMDE: src/process.rs reads its pipe with tokio io-util and net. In 1.11 rfd?/tokio turned them
+# on; rfd 0.18 no longer does, so the feature asks for them itself.
+process = ["dep:libc", "dep:rustix", "tokio?/io-util", "tokio?/net"]
 # Use rfd for file dialogs
 rfd = ["dep:rfd"]
 # Enables desktop files helpers
