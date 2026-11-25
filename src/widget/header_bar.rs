@@ -520,7 +520,7 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
             .class(theme::Container::HeaderBar {
                 focused: self.focused,
                 sharp_corners: self.sharp_corners,
-                transparent: if is_ssd { false } else { true },
+                transparent: !is_ssd,
             })
             .height(Length::Fixed(height))
             .apply(widget::mouse_area);

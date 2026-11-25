@@ -161,7 +161,7 @@ where
         #[cfg(feature = "surface-message")]
         match _surface_message {
             #[cfg(wayland_platform)]
-            crate::surface::Action::AppSubsurface(settings, live_settings, view) => {
+            crate::surface::Action::AppSubsurface(settings, _live_settings, view) => {
                 let Some(settings) = std::sync::Arc::try_unwrap(settings)
                     .ok()
                     .and_then(|s| s.downcast::<Box<dyn Fn(&mut T) -> iced_runtime::platform_specific::wayland::subsurface::SctkSubsurfaceSettings + Send + Sync>>().ok()) else {
@@ -188,7 +188,7 @@ where
                 self.get_subsurface(settings, view.map(|v| *v))
             }
             #[cfg(wayland_platform)]
-            crate::surface::Action::Subsurface(settings, live_settings, view) => {
+            crate::surface::Action::Subsurface(settings, _live_settings, view) => {
                 let Some(settings) = std::sync::Arc::try_unwrap(settings)
                     .ok()
                     .and_then(|s| s.downcast::<Box<dyn Fn() -> iced_runtime::platform_specific::wayland::subsurface::SctkSubsurfaceSettings + Send + Sync>>().ok()) else {
@@ -488,6 +488,8 @@ where
                 }
                 Task::none()
             }
+            // Off wayland every arm above is compiled out, so this keeps the match valid.
+            #[cfg(not(wayland_platform))]
             _ => iced::Task::none(),
         }
 
@@ -556,7 +558,7 @@ where
         f64::from(self.app.core().scale_factor())
     }
 
-    pub fn style(&self, theme: &Theme) -> theme::Style {
+    pub fn style(&self, _theme: &Theme) -> theme::Style {
         if let Some(style) = self.app.style() {
             style
         } else {
@@ -635,11 +637,11 @@ where
                         .into_iter()
                         .filter(cosmic_config::Error::is_err)
                     {
-                        if let cosmic_config::Error::GetKey(_, err) = &why {
-                            if err.kind() == std::io::ErrorKind::NotFound {
-                                // No system default config installed; don't error
-                                continue;
-                            }
+                        if let cosmic_config::Error::GetKey(_, err) = &why
+                            && err.kind() == std::io::ErrorKind::NotFound
+                        {
+                            // No system default config installed; don't error
+                            continue;
                         }
                         tracing::error!(?why, "cosmic toolkit config update error");
                     }
@@ -819,8 +821,8 @@ impl<T: Application> Cosmic<T> {
     #[allow(clippy::too_many_lines)]
     fn cosmic_update(&mut self, message: Action) -> iced::Task<crate::Action<T::Message>> {
         match message {
+            #[cfg(not(wayland_platform))]
             Action::WindowMaximized(id, maximized) => {
-                #[cfg(not(wayland_platform))]
                 if self
                     .app
                     .core()
@@ -966,7 +968,7 @@ impl<T: Application> Cosmic<T> {
             }
 
             Action::AppThemeChange(mut theme) => {
-                if let ThemeType::System { theme: _, .. } = theme.theme_type {
+                if let ThemeType::System { .. } = theme.theme_type {
                     self.app.core_mut().theme_sub_counter += 1;
                 }
 
@@ -1051,7 +1053,8 @@ impl<T: Application> Cosmic<T> {
                                 .core()
                                 .main_window_id()
                                 .unwrap_or(window::Id::RESERVED);
-                            let mut cmds = vec![corner_radius(main_window_id, cur_rad).discard()];
+                            let mut cmds =
+                                vec![cmd, corner_radius(main_window_id, cur_rad).discard()];
                             // Update radius for each tracked view with the window surface type
                             for (id, (_, surface_type, live_settings, _)) in &self.surface_views {
                                 let overriden = live_settings(&self.app);
@@ -1165,8 +1168,7 @@ impl<T: Application> Cosmic<T> {
                                     .core()
                                     .main_window_id()
                                     .unwrap_or(window::Id::RESERVED);
-                                let mut cmds =
-                                    vec![corner_radius(main_window_id, cur_rad).discard()];
+                                cmds.push(corner_radius(main_window_id, cur_rad).discard());
                                 // Update radius for each tracked view with the window surface type
                                 for (id, (_, surface_type, live_settings, _)) in &self.surface_views
                                 {
@@ -1299,13 +1301,6 @@ impl<T: Application> Cosmic<T> {
             }
 
             Action::ToolkitConfig(config) => {
-                // Change the icon theme if not defined by the application.
-                if !self.app.core().icon_theme_override
-                    && crate::icon_theme::default() != config.icon_theme
-                {
-                    crate::icon_theme::set_default(config.icon_theme.clone());
-                }
-
                 *crate::config::COSMIC_TK.write().unwrap() = config;
             }
 
@@ -1359,7 +1354,7 @@ impl<T: Application> Cosmic<T> {
                 {
                     use iced_winit::platform_specific::commands::corner_radius::corner_radius;
 
-                    let mut theme = THEME.lock().unwrap();
+                    let theme = THEME.lock().unwrap();
 
                     // TODO do we need per window sharp corners?
                     let rounded = (!self.app.core().window.sharp_corners
@@ -1438,6 +1433,7 @@ impl<T: Application> Cosmic<T> {
                         iced_runtime::window::run_with_handle(id, init_windowing_system),
                     ]);
                 }
+                #[cfg(not(wayland_platform))]
                 return iced_runtime::window::run_with_handle(id, init_windowing_system);
             }
             #[cfg(wayland_platform)]
@@ -1536,7 +1532,7 @@ impl<App: Application> Cosmic<App> {
         let id = id_wrapper.inner();
 
         let mut cmds = Vec::with_capacity(2);
-        let t = THEME.try_lock().unwrap();
+        let t = THEME.lock().unwrap();
 
         if let Some(blur) = live_settings.blur {
             let blur_cmd = if blur {
