@@ -36,6 +36,10 @@ where
 
     #[setters(into)]
     pub(super) divider_padding: Padding,
+    /// WMDE: height of the header row. `None` keeps it as tall as its text; a file list
+    /// sets the 28 px header of the file manager.
+    #[setters(strip_option, into)]
+    pub(super) header_height: Option<Length>,
 
     // === Item Interaction ===
     #[setters(skip)]
@@ -110,7 +114,9 @@ where
                             .right(val.item_padding.right),
                     )
                     .width(category.width())
+                    .height(val.header_height.unwrap_or(Length::Shrink))
                     .align_x(category.align())
+                    .align_y(Alignment::Center)
                     .apply(widget::mouse_area)
                     .apply(|mouse_area| {
                         if let Some(ref on_category_select) = val.on_category_mb_left {
@@ -264,6 +270,7 @@ where
             icon_size: 24,
 
             divider_padding: Padding::from(0).left(space_xxxs).right(space_xxxs),
+            header_height: None,
 
             on_item_mb_left: None,
             on_item_mb_double: None,
