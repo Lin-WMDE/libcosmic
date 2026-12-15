@@ -120,6 +120,42 @@ pub fn entry_with_end<M: Clone + 'static>(
     }
 }
 
+/// A row of two lines: a 24 px icon, the name and under it a caption, both ellipsized. QVirt
+/// lists a machine this way, its state and system under its name.
+pub fn entry_with_detail<M: Clone + 'static>(
+    icon_handle: icon::Handle,
+    name: String,
+    detail: String,
+    selected: bool,
+    on_press: M,
+) -> Element<'static, M> {
+    use crate::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
+    let cosmic_theme::Spacing { space_xxs, space_xs, .. } = theme::spacing();
+    let detail = widget::text::caption(detail)
+        .wrapping(Wrapping::None)
+        .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)))
+        .width(Length::Fill);
+    widget::button::custom(
+        widget::row::with_children(vec![
+            icon::icon(icon_handle).size(24).into(),
+            widget::column::with_children(vec![label(name).into(), detail.into()])
+                .width(Length::Fill)
+                .into(),
+        ])
+        .spacing(space_xs)
+        .align_y(Alignment::Center),
+    )
+    .on_press(on_press)
+    .padding([space_xxs, space_xs])
+    .class(if selected {
+        selected_style()
+    } else {
+        theme::Button::ListItem([2.0; 4])
+    })
+    .width(Length::Fill)
+    .into()
+}
+
 /// A drive row - label plus an optional thin disk-usage bar, all inside ONE clickable button
 /// (the bar is part of the item; no separate "free" caption). `on_eject` adds the eject button
 /// to the right of it: the message it sends and its tooltip, which the host translates.
