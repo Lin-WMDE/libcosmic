@@ -23,6 +23,9 @@ use crate::iced::{Alignment, Length};
 use crate::widget::{self, DndDestination, icon};
 use crate::{Element, cosmic_theme, theme};
 
+/// The width of the sidebar column in every host, in logical pixels.
+pub const WIDTH: f32 = 208.0;
+
 /// Look up a sidebar icon by name.
 ///
 /// `prefer_svg` is what makes this different from a plain `icon::from_name`, and it is load
