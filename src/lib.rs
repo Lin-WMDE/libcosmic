@@ -183,6 +183,9 @@ pub mod units;
 // WMDE: the grouped sidebar of the file manager, its dialog and QVirt.
 pub mod wmde_sidebar;
 
+// WMDE: the load graphs of the system monitor applet, the task manager and QVirt.
+pub mod wmde_graph;
+
 pub mod scroll;
 
 #[doc(inline)]
