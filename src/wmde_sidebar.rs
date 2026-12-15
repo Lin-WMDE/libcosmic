@@ -64,19 +64,34 @@ pub fn entry<M: Clone + 'static>(
     on_press: M,
     on_middle: Option<M>,
 ) -> Element<'static, M> {
+    entry_with_end(icon_handle, name, selected, on_press, on_middle, None)
+}
+
+/// [`entry`] with an optional 16 px status icon at the end of the row, after the ellipsized
+/// label (QVirt marks a running machine this way).
+pub fn entry_with_end<M: Clone + 'static>(
+    icon_handle: icon::Handle,
+    name: String,
+    selected: bool,
+    on_press: M,
+    on_middle: Option<M>,
+    end: Option<icon::Handle>,
+) -> Element<'static, M> {
     let cosmic_theme::Spacing {
         space_xxxs,
         space_xxs,
         space_xs,
         ..
     } = theme::spacing();
+    let mut children: Vec<Element<'static, M>> =
+        vec![icon::icon(icon_handle).size(16).into(), label(name).into()];
+    if let Some(end) = end {
+        children.push(icon::icon(end).size(16).into());
+    }
     let button = widget::button::custom(
-        widget::row::with_children(vec![
-            icon::icon(icon_handle).size(16).into(),
-            label(name).into(),
-        ])
-        .spacing(space_xxs)
-        .align_y(Alignment::Center),
+        widget::row::with_children(children)
+            .spacing(space_xxs)
+            .align_y(Alignment::Center),
     )
     .on_press(on_press)
     .padding([space_xxxs, space_xs])
@@ -164,6 +179,25 @@ pub fn drive<M: Clone + 'static>(
         .into(),
         None => nav,
     }
+}
+
+/// The 1 px vertical rule between the sidebar and the content next to it, in the divider
+/// colour of the background layer.
+pub fn rule<M: 'static>() -> Element<'static, M> {
+    widget::container(widget::space::vertical())
+        .width(Length::Fixed(1.0))
+        .height(Length::Fill)
+        .class(theme::Container::custom(|theme| widget::container::Style {
+            background: Some(crate::iced::Background::Color(crate::iced::Color::from(
+                theme.cosmic().background(false).divider,
+            ))),
+            // A 1 px rule has to land on one pixel column. Unsnapped it smears across two at
+            // half intensity: iced only rounds a fill to the grid when snap is set, and the
+            // default leaves it off.
+            snap: true,
+            ..Default::default()
+        }))
+        .into()
 }
 
 /// Neutral selection appearance for sidebar rows - gray background (matches ListItem's
