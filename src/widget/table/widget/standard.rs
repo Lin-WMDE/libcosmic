@@ -48,6 +48,10 @@ where
     /// on a selected row keeps the selection for the drag, the release without one narrows it.
     #[setters(skip)]
     pub(super) on_item_mb_left_release: Option<Box<dyn Fn(Entity) -> Message + 'static>>,
+    /// WMDE: wraps a finished row in something of the host's - a drop target, say.
+    #[setters(skip)]
+    pub(super) item_wrap:
+        Option<Box<dyn Fn(Entity, Element<'a, Message>) -> Element<'a, Message> + 'a>>,
     #[setters(skip)]
     pub(super) on_item_mb_double: Option<Box<dyn Fn(Entity) -> Message + 'static>>,
     #[setters(skip)]
@@ -238,7 +242,11 @@ where
                                 }
                             })
                             .apply(|mouse_area| widget::context_menu(mouse_area, item_context))
-                            .apply(Element::from),
+                            .apply(Element::from)
+                            .apply(|row| match val.item_wrap {
+                                Some(ref wrap) => wrap(entity, row),
+                                None => row,
+                            }),
                     ]
                 })
                 .collect::<Vec<Element<'a, Message>>>()
@@ -288,6 +296,7 @@ where
 
             on_item_mb_left: None,
             on_item_mb_left_release: None,
+            item_wrap: None,
             on_item_mb_double: None,
             on_item_mb_mid: None,
             on_item_mb_right: None,
@@ -315,6 +324,15 @@ where
         F: Fn(Entity) -> Message + 'static,
     {
         self.on_item_mb_left_release = Some(Box::new(on_release));
+        self
+    }
+
+    /// WMDE: wraps each finished row through `wrap`, which gets the row's entity.
+    pub fn item_wrap<F>(mut self, wrap: F) -> Self
+    where
+        F: Fn(Entity, Element<'a, Message>) -> Element<'a, Message> + 'a,
+    {
+        self.item_wrap = Some(Box::new(wrap));
         self
     }
 
