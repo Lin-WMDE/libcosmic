@@ -180,6 +180,9 @@ pub mod theme;
 // WMDE: one size format for the whole stack.
 pub mod units;
 
+// WMDE: the grouped sidebar of the file manager, its dialog and QVirt.
+pub mod wmde_sidebar;
+
 pub mod scroll;
 
 #[doc(inline)]
