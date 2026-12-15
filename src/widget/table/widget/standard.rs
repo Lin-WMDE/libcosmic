@@ -44,6 +44,10 @@ where
     // === Item Interaction ===
     #[setters(skip)]
     pub(super) on_item_mb_left: Option<Box<dyn Fn(Entity) -> Message + 'static>>,
+    /// WMDE: the left button let go over a row, for a list that drags its selection: a press
+    /// on a selected row keeps the selection for the drag, the release without one narrows it.
+    #[setters(skip)]
+    pub(super) on_item_mb_left_release: Option<Box<dyn Fn(Entity) -> Message + 'static>>,
     #[setters(skip)]
     pub(super) on_item_mb_double: Option<Box<dyn Fn(Entity) -> Message + 'static>>,
     #[setters(skip)]
@@ -202,6 +206,13 @@ where
                                     mouse_area
                                 }
                             })
+                            .apply(|mouse_area| {
+                                if let Some(ref on_item_mb) = val.on_item_mb_left_release {
+                                    mouse_area.on_release((on_item_mb)(entity))
+                                } else {
+                                    mouse_area
+                                }
+                            })
                             // Double click
                             .apply(|mouse_area| {
                                 if let Some(ref on_item_mb) = val.on_item_mb_double {
@@ -276,6 +287,7 @@ where
             header_height: None,
 
             on_item_mb_left: None,
+            on_item_mb_left_release: None,
             on_item_mb_double: None,
             on_item_mb_mid: None,
             on_item_mb_right: None,
@@ -294,6 +306,15 @@ where
         F: Fn(Entity) -> Message + 'static,
     {
         self.on_item_mb_left = Some(Box::new(on_click));
+        self
+    }
+
+    /// WMDE: the left button let go over a row.
+    pub fn on_item_left_release<F>(mut self, on_release: F) -> Self
+    where
+        F: Fn(Entity) -> Message + 'static,
+    {
+        self.on_item_mb_left_release = Some(Box::new(on_release));
         self
     }
 
