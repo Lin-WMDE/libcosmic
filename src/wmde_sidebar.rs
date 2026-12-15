@@ -9,9 +9,18 @@
 //! application's message type and take the messages they should emit as parameters, because
 //! each caller wires the same rows to its own actions (a host without tabs has no
 //! middle-click, and each ejects through its own message).
+//!
+//! The rows take drops the same way in every host: [`drop_row`] for a row that takes a drop as
+//! a whole, [`drop_bookmark`] for a bookmark, whose edges also take new bookmarks. The host keeps
+//! the meaning - its drop target type, its data type, its messages ([`DropMessages`]) and the
+//! target the drag is over; this module draws the zones, the highlight and the insertion line.
 
+use std::rc::Rc;
+
+use crate::iced::clipboard::dnd::DndAction;
+use crate::iced::clipboard::mime::AllowedMimeTypes;
 use crate::iced::{Alignment, Length};
-use crate::widget::{self, icon};
+use crate::widget::{self, DndDestination, icon};
 use crate::{Element, cosmic_theme, theme};
 
 /// Look up a sidebar icon by name.
@@ -197,6 +206,201 @@ pub fn rule<M: 'static>() -> Element<'static, M> {
             snap: true,
             ..Default::default()
         }))
+        .into()
+}
+
+/// The messages a host's sidebar sends while something is dragged over its rows. Built once per
+/// frame and shared by every drop zone of the sidebar.
+///
+/// `K` is the host's drop target: which row, and for a bookmark row whether the drop goes into its
+/// folder or makes a new bookmark beside it. `T` is the dropped data, `M` the host's message.
+pub struct DropMessages<K, T, M> {
+    on_drop: Rc<dyn Fn(K, Option<T>, DndAction) -> M>,
+    on_enter: Rc<dyn Fn(K) -> M>,
+    on_leave: Rc<dyn Fn(K) -> M>,
+}
+
+impl<K, T, M> DropMessages<K, T, M> {
+    /// `on_drop` gets the target, the data (`None` when it could not be read) and the action the
+    /// drag settled on. `on_enter` and `on_leave` frame the time a drag spends over a target; the
+    /// host keeps the target it was given last as the one under the drag.
+    pub fn new(
+        on_drop: impl Fn(K, Option<T>, DndAction) -> M + 'static,
+        on_enter: impl Fn(K) -> M + 'static,
+        on_leave: impl Fn(K) -> M + 'static,
+    ) -> Self {
+        Self {
+            on_drop: Rc::new(on_drop),
+            on_enter: Rc::new(on_enter),
+            on_leave: Rc::new(on_leave),
+        }
+    }
+}
+
+/// A row that takes a drop as a whole - in the file manager the trash, a drive, a share. It is
+/// highlighted while `hovered` is its `target`.
+pub fn drop_row<K, T, M>(
+    row: Element<'static, M>,
+    target: K,
+    hovered: Option<&K>,
+    messages: &DropMessages<K, T, M>,
+) -> Element<'static, M>
+where
+    K: Clone + PartialEq + 'static,
+    T: AllowedMimeTypes + 'static,
+    M: 'static,
+{
+    let lit = hovered == Some(&target);
+    drop_zone(drop_highlight(row, lit), target, false, messages)
+}
+
+/// A bookmark row. Transparent drop bands lie over it: a quarter of its height on top (`before`,
+/// a new bookmark in front of this one), half in the middle (`into`, the folder itself - `None`
+/// for a bookmark that takes no drop, such as a bookmarked file) and a quarter at the bottom
+/// (`after`). The bands take no mouse interaction, so clicks still reach the row underneath.
+/// Nemo's sidebar, the reference for this one, works the same way.
+///
+/// The bottom band of a row and the top band of the next one are the same place, so the host
+/// passes the same target for both. The line of an insertion is drawn on the top edge of the row
+/// after it; only the `last` row draws one on its bottom edge. The insertion bands accept copying
+/// only: a new bookmark copies nothing, and a source that took the drop for a move could delete
+/// its original.
+pub fn drop_bookmark<K, T, M>(
+    row: Element<'static, M>,
+    into: Option<K>,
+    before: K,
+    after: K,
+    last: bool,
+    hovered: Option<&K>,
+    messages: &DropMessages<K, T, M>,
+) -> Element<'static, M>
+where
+    K: Clone + PartialEq + 'static,
+    T: AllowedMimeTypes + 'static,
+    M: 'static,
+{
+    let band = |portion: u16| {
+        widget::Space::new()
+            .width(Length::Fill)
+            .height(Length::FillPortion(portion))
+    };
+    let lit = into.is_some() && hovered == into.as_ref();
+    let line = if hovered == Some(&before) {
+        Some(true)
+    } else if last && hovered == Some(&after) {
+        Some(false)
+    } else {
+        None
+    };
+    let middle = match into {
+        Some(target) => drop_zone(band(2), target, false, messages),
+        None => band(2).into(),
+    };
+    let mut layers = vec![
+        drop_highlight(row, lit),
+        widget::column::with_children(vec![
+            drop_zone(band(1), before, true, messages),
+            middle,
+            drop_zone(band(1), after, true, messages),
+        ])
+        .height(Length::Fill)
+        .into(),
+    ];
+    // The line is the last layer of the stack: the band layers keep their places in the widget
+    // tree when it comes and goes, so the drop zones do not lose their state mid-drag.
+    if let Some(at_top) = line {
+        layers.push(insertion_line(at_top));
+    }
+    crate::iced::widget::Stack::with_children(layers)
+        .width(Length::Fill)
+        .into()
+}
+
+/// One drop zone: the host's data type, its messages for this target, and copying only where the
+/// drop makes a new bookmark.
+fn drop_zone<K, T, M>(
+    content: impl Into<Element<'static, M>>,
+    target: K,
+    copy_only: bool,
+    messages: &DropMessages<K, T, M>,
+) -> Element<'static, M>
+where
+    K: Clone + 'static,
+    T: AllowedMimeTypes + 'static,
+    M: 'static,
+{
+    let on_drop = messages.on_drop.clone();
+    let on_enter = messages.on_enter.clone();
+    let on_leave = messages.on_leave.clone();
+    let enter = target.clone();
+    let leave = target.clone();
+    let mut zone = DndDestination::for_data::<T>(content, move |data, action| {
+        on_drop(target.clone(), data, action)
+    })
+    .on_enter(move |_, _, _| on_enter(enter.clone()))
+    .on_leave(move || on_leave(leave.clone()));
+    if copy_only {
+        zone = zone
+            .action(DndAction::Copy)
+            .preferred_action(DndAction::Copy);
+    }
+    zone.into()
+}
+
+/// The look of a row under a drag aimed at its folder - that of a folder in a file list under one,
+/// with the sidebar's own corner radius. It is a layer over the row, not a background under it:
+/// the selected row paints an opaque background that would hide it, and the row a drag rests on
+/// turns selected when the host opens its folder on hover. The layer stays when it is idle, so
+/// the widget tree keeps its shape between frames.
+fn drop_highlight<M: 'static>(content: Element<'static, M>, lit: bool) -> Element<'static, M> {
+    let mut layer = widget::container(widget::Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    if lit {
+        layer = layer.class(theme::Container::custom(|theme| {
+            let accent = theme.cosmic().accent_color();
+            let mut fill = accent;
+            fill.alpha = 0.2;
+            widget::container::Style {
+                background: Some(crate::iced::Background::Color(fill.into())),
+                border: crate::iced::Border {
+                    color: accent.into(),
+                    width: 1.0,
+                    radius: [2.0; 4].into(),
+                },
+                ..Default::default()
+            }
+        }));
+    }
+    crate::iced::widget::Stack::with_children([content, layer.into()])
+        .width(Length::Fill)
+        .into()
+}
+
+/// The 2 px accent line along the edge of a bookmark where a dropped path would be inserted.
+fn insertion_line<M: 'static>(at_top: bool) -> Element<'static, M> {
+    let rule: Element<'static, M> = widget::container(widget::Space::new())
+        .width(Length::Fill)
+        .height(Length::Fixed(2.0))
+        .class(theme::Container::custom(|theme| widget::container::Style {
+            background: Some(crate::iced::Background::Color(
+                theme.cosmic().accent_color().into(),
+            )),
+            snap: true,
+            ..Default::default()
+        }))
+        .into();
+    let rest: Element<'static, M> = widget::Space::new()
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into();
+    let edge = if at_top {
+        vec![rule, rest]
+    } else {
+        vec![rest, rule]
+    };
+    widget::column::with_children(edge)
+        .height(Length::Fill)
         .into()
 }
 
