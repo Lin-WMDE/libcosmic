@@ -388,6 +388,8 @@ pub struct Strip<'a> {
     /// WMDE: a fixed top of the scale, in the units the ring holds, instead of the kind's own
     /// - see [`Strip::ceiling`].
     ceiling: Option<f32>,
+    /// WMDE: how many of the kind's bands [`Style::Lines`] draws - see [`Strip::lines`].
+    lines: Option<usize>,
 }
 
 impl<'a> Strip<'a> {
@@ -406,6 +408,7 @@ impl<'a> Strip<'a> {
             metrics,
             style: Style::Bands,
             ceiling: None,
+            lines: None,
         }
     }
 
@@ -422,6 +425,16 @@ impl<'a> Strip<'a> {
     #[must_use]
     pub fn ceiling(mut self, top: f32) -> Self {
         self.ceiling = Some(top);
+        self
+    }
+
+    /// WMDE: under [`Style::Lines`], draw only the first `count` bands of the kind, at least
+    /// one. For a kind whose ring holds more bands than its graph has lines: the task manager
+    /// draws a processor as its busy time and a dashed iowait, and leaves the other two
+    /// processor bands out. Without it every band is drawn.
+    #[must_use]
+    pub fn lines(mut self, count: usize) -> Self {
+        self.lines = Some(count);
         self
     }
 
@@ -682,7 +695,7 @@ impl Strip<'_> {
 
         let mut color = self.colors.band(bands[0], theme);
         color.a = 1.0;
-        for band in 0..bands.len() {
+        for band in 0..lines_drawn(self.lines, bands.len()) {
             let top_at = |i: usize| {
                 bottom
                     - (column(i)[band] * scale * at.height)
@@ -718,6 +731,12 @@ impl Strip<'_> {
             frame.stroke(&outline, stroke);
         }
     }
+}
+
+/// How many bands [`Style::Lines`] draws: all of them, or the count asked for, kept between
+/// one and the kind's own.
+fn lines_drawn(asked: Option<usize>, bands: usize) -> usize {
+    asked.map_or(bands, |count| count.clamp(1, bands.max(1)))
 }
 
 /// Distance along the graph between two neighbouring samples of a curve.
@@ -845,6 +864,14 @@ mod tests {
 
     /// Two directions drawn apart are scaled to the busier one: a sum would leave both lines
     /// short of the top even at the window's peak.
+    #[test]
+    fn lines_draw_the_bands_asked_for() {
+        assert_eq!(lines_drawn(None, 4), 4);
+        assert_eq!(lines_drawn(Some(2), 4), 2);
+        assert_eq!(lines_drawn(Some(0), 4), 1);
+        assert_eq!(lines_drawn(Some(9), 4), 4);
+    }
+
     #[test]
     fn lines_scale_to_the_tallest_band_not_the_sum() {
         let mut ring = Ring::new(2, 4);
