@@ -6,6 +6,28 @@ pub fn dialog<'a, Message>() -> Dialog<'a, Message> {
     Dialog::new()
 }
 
+thread_local! {
+    /// WMDE: set while the framework builds a dialog for the window of its own
+    /// (`crate::app::dialog_window`), so that the dialog is laid out as a window's body rather
+    /// than as a card over another window.
+    static IN_WINDOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// WMDE: builds, through `f`, a dialog that is shown in a window of its own.
+pub(crate) fn in_window<R>(f: impl FnOnce() -> R) -> R {
+    let before = IN_WINDOW.with(|flag| flag.replace(true));
+    let result = f();
+    IN_WINDOW.with(|flag| flag.set(before));
+    result
+}
+
+/// WMDE: the window form of a dialog, as a Windows message box: the content on the layer one
+/// step above the window, the buttons at the bottom on the window's own background. No card,
+/// border or shadow of its own: the window frame is the dialog's frame.
+const WINDOW_BODY_PADDING: f32 = 24.0;
+const WINDOW_FOOTER_PADDING: [f32; 2] = [16.0, 24.0];
+const WINDOW_BUTTON_SPACING: f32 = 8.0;
+
 pub struct Dialog<'a, Message> {
     title: Option<Cow<'a, str>>,
     icon: Option<Element<'a, Message>>,
@@ -161,6 +183,18 @@ impl<'a, Message: Clone + 'static> From<Dialog<'a, Message>> for Element<'a, Mes
             button_row = button_row.push(button);
         }
 
+        if IN_WINDOW.with(std::cell::Cell::get) {
+            let button_row = button_row.spacing(WINDOW_BUTTON_SPACING);
+            return window_form(
+                dialog.width,
+                dialog.height,
+                dialog.max_width,
+                dialog.max_height,
+                content_row.into(),
+                button_row.into(),
+            );
+        }
+
         let mut container = widget::container(
             widget::column::with_children([content_row.into(), button_row.into()]).spacing(space_l),
         )
@@ -182,4 +216,53 @@ impl<'a, Message: Clone + 'static> From<Dialog<'a, Message>> for Element<'a, Mes
 
         Element::from(container)
     }
+}
+
+/// WMDE: the window form of a dialog (see [`in_window`]).
+fn window_form<'a, Message: Clone + 'static>(
+    width: Option<Length>,
+    height: Option<Length>,
+    max_width: Option<Pixels>,
+    max_height: Option<Pixels>,
+    content: Element<'a, Message>,
+    buttons: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let body = widget::container(content)
+        .padding(WINDOW_BODY_PADDING)
+        .width(Length::Fill)
+        .height(height.map_or(Length::Shrink, |_| Length::Fill))
+        .class(theme::Container::Primary);
+
+    // Square at the top, the window's radius at the bottom, less the frame's 1px: the footer
+    // fills the window's bottom corners.
+    let radius = (theme::active().cosmic().radius_s()[2] - 1.0).max(0.0);
+    let footer = widget::container(buttons)
+        .padding(WINDOW_FOOTER_PADDING)
+        .width(Length::Fill)
+        .class(theme::Container::custom(move |theme| {
+            iced::widget::container::Style {
+                background: Some(iced::Background::Color(
+                    theme.cosmic().background(theme.transparent).base.into(),
+                )),
+                border: iced::Border {
+                    radius: [0.0, 0.0, radius, radius].into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        }));
+
+    let mut container =
+        widget::container(widget::column::with_children([body.into(), footer.into()]))
+            .width(width.unwrap_or(Length::Fixed(570.0)));
+    if let Some(height) = height {
+        container = container.height(height);
+    }
+    if let Some(max_width) = max_width {
+        container = container.max_width(max_width);
+    }
+    if let Some(max_height) = max_height {
+        container = container.max_height(max_height);
+    }
+    Element::from(container)
 }
