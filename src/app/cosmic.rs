@@ -109,6 +109,9 @@ pub struct Cosmic<App: Application> {
     /// WMDE: the compositor's `backdrop_titlebars` switch as read; [`Core::backdrop`] is what is in
     /// effect.
     backdrop_titlebars: bool,
+    /// WMDE: dialog windows asked to close whose `Closed` event has not come yet.
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    closing_dialog_windows: Vec<window::Id>,
 }
 
 impl<T: Application> Cosmic<T>
@@ -140,7 +143,14 @@ where
                 Action::BlurEnabled,
             )));
         }
-        (Self::new(model), Task::batch(cmds))
+
+        #[allow(unused_mut)]
+        let mut cosmic = Self::new(model);
+        #[cfg(all(wayland_platform, target_os = "linux"))]
+        let task = cosmic.sync_dialog_window(Task::batch(cmds));
+        #[cfg(not(all(wayland_platform, target_os = "linux")))]
+        let task = Task::batch(cmds);
+        (cosmic, task)
     }
 
     #[cfg(not(feature = "multi-window"))]
@@ -542,6 +552,11 @@ where
             ));
         }
 
+        #[cfg(all(wayland_platform, target_os = "linux"))]
+        {
+            task = self.sync_dialog_window(task);
+        }
+
         #[cfg(all(target_env = "gnu", not(target_os = "windows")))]
         crate::malloc::trim(0);
 
@@ -588,6 +603,10 @@ where
                 }
                 iced::Event::Window(window::Event::Closed) => {
                     return Some(Action::SurfaceClosed(id));
+                }
+                #[cfg(all(wayland_platform, target_os = "linux"))]
+                iced::Event::Window(window::Event::CloseRequested) => {
+                    return Some(Action::CloseRequested(id));
                 }
                 iced::Event::Window(window::Event::Focused) => return Some(Action::Focus(id)),
                 iced::Event::Window(window::Event::Unfocused) => return Some(Action::Unfocus(id)),
@@ -846,6 +865,41 @@ impl<T: Application> Cosmic<T> {
 
             #[cfg(all(feature = "about", feature = "multi-window"))]
             Action::AboutUrl(url) => return crate::app::about_window::open_url(url),
+
+            // WMDE: closing the dialog window is the application's Escape, as its Cancel.
+            // The window itself closes once the application drops the dialog.
+            #[cfg(all(wayland_platform, target_os = "linux"))]
+            Action::CloseRequested(id) => {
+                if self.app.core().dialog_window == Some(id) {
+                    return self.app.on_escape();
+                }
+            }
+
+            // Never `core.drag(None)`: that falls back to the main window.
+            #[cfg(all(wayland_platform, target_os = "linux"))]
+            Action::DialogDrag => {
+                if let Some(id) = self.app.core().dialog_window {
+                    return self.app.core().drag(Some(id));
+                }
+            }
+
+            // `gain_focus` does nothing on Wayland. The press on the main window earns an
+            // activation token instead, and the dialog window is activated with it.
+            #[cfg(all(wayland_platform, target_os = "linux"))]
+            Action::DialogFocus => {
+                use iced_winit::platform_specific::commands::activation;
+
+                let core = self.app.core();
+                if let Some(id) = core.dialog_window {
+                    return activation::request_token(
+                        Some(T::APP_ID.to_owned()),
+                        core.main_window_id(),
+                    )
+                    .then(move |token| {
+                        token.map_or_else(Task::none, |token| activation::activate(id, token))
+                    });
+                }
+            }
 
             Action::WindowResize(id, width, height) => {
                 if self
@@ -1268,6 +1322,22 @@ impl<T: Application> Cosmic<T> {
                 }
                 self.surface_views.shrink_to(self.surface_views.len() * 2);
 
+                // WMDE: the dialog window is the framework's as well, so it is not reported
+                // through `on_close_requested` either.
+                #[cfg(all(wayland_platform, target_os = "linux"))]
+                if let Some(index) = self.closing_dialog_windows.iter().position(|w| *w == id) {
+                    self.closing_dialog_windows.swap_remove(index);
+                    self.app.core_mut().title.remove(&id);
+                    return Task::none();
+                } else if self.app.core().dialog_window == Some(id) {
+                    // Closed by someone else while the dialog is still up: `update` opens a
+                    // new window for it after this message.
+                    let core = self.app.core_mut();
+                    core.dialog_window = None;
+                    core.title.remove(&id);
+                    return Task::none();
+                }
+
                 let mut ret = if let Some(msg) = self.app.on_close_requested(id) {
                     self.app.update(msg)
                 } else {
@@ -1350,6 +1420,13 @@ impl<T: Application> Cosmic<T> {
                 core.applet.suggested_bounds = b;
             }
             Action::Opened(id) => {
+                // WMDE: a dialog dropped before its window existed: the close sent then had
+                // nothing to close yet.
+                #[cfg(all(wayland_platform, target_os = "linux"))]
+                if self.closing_dialog_windows.contains(&id) {
+                    return iced::window::close(id);
+                }
+
                 #[cfg(wayland_platform)]
                 {
                     use iced_winit::platform_specific::commands::corner_radius::corner_radius;
@@ -1498,6 +1575,8 @@ impl<App: Application> Cosmic<App> {
             opened_surfaces: HashMap::new(),
             blur_enabled: false,
             backdrop_titlebars: false,
+            #[cfg(all(wayland_platform, target_os = "linux"))]
+            closing_dialog_windows: Vec::new(),
         }
     }
 
@@ -1519,6 +1598,55 @@ impl<App: Application> Cosmic<App> {
             Some(id) if backdrop => iced::window::enable_blur(id),
             Some(id) if !frosted => iced::window::disable_blur(id),
             _ => Task::none(),
+        }
+    }
+
+    /// WMDE: open, retitle or close the window [`Application::dialog`] is shown in, to match
+    /// the application as it is now. `task` is what the last message produced; with a newly
+    /// opened window it runs once the window exists, so that focusing a field of the dialog
+    /// finds the field.
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    fn sync_dialog_window(
+        &mut self,
+        task: Task<crate::Action<App::Message>>,
+    ) -> Task<crate::Action<App::Message>> {
+        use crate::app::dialog_window;
+
+        let shown = dialog_window::enabled(self.app.core()) && self.app.dialog().is_some();
+        match self.app.core().dialog_window {
+            None if shown => {
+                let id = window::Id::unique();
+                let title = dialog_window::title(&self.app);
+                let core = self.app.core_mut();
+                core.dialog_window = Some(id);
+                // The title is read once, when the window opens.
+                core.title.insert(id, title);
+                // Opened as a surface view: an application that runs a `Cosmic` of its own
+                // inside it, as a file dialog does, hands it only the windows among its
+                // `surface_views`.
+                self.get_window(
+                    id,
+                    dialog_window::settings(App::APP_ID),
+                    Box::new(|_| LiveSettings::default()),
+                    Some(Box::new(move |app: &App| dialog_window::view(app, id))),
+                )
+                .chain(task)
+            }
+            Some(id) if shown => {
+                // A changed title reaches the window when the interfaces are rebuilt after
+                // this update.
+                let title = dialog_window::title(&self.app);
+                if self.app.core().title.get(&id) != Some(&title) {
+                    self.app.core_mut().title.insert(id, title);
+                }
+                task
+            }
+            Some(id) => {
+                self.app.core_mut().dialog_window = None;
+                self.closing_dialog_windows.push(id);
+                Task::batch([task, iced::window::close(id)])
+            }
+            None => task,
         }
     }
 

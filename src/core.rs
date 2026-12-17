@@ -129,6 +129,11 @@ pub struct Core {
     #[cfg(all(feature = "about", feature = "multi-window"))]
     pub(crate) about_window: Option<window::Id>,
 
+    /// WMDE: id of the window the framework shows [`crate::Application::dialog`] in, while it
+    /// is open.
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    pub(crate) dialog_window: Option<window::Id>,
+
     pub(crate) exit_on_main_window_closed: bool,
 
     pub(crate) menu_bars: HashMap<crate::widget::Id, (Limits, Size)>,
@@ -210,6 +215,8 @@ impl Default for Core {
             about: None,
             #[cfg(all(feature = "about", feature = "multi-window"))]
             about_window: None,
+            #[cfg(all(wayland_platform, target_os = "linux"))]
+            dialog_window: None,
             exit_on_main_window_closed: true,
             menu_bars: HashMap::new(),
             auto_blur: Auto::System | Auto::Popup | Auto::Window,
@@ -394,6 +401,13 @@ impl Core {
     pub(crate) fn set_window_width(&mut self, new_width: f32) {
         self.window.width = new_width;
         self.is_condensed_update();
+    }
+
+    /// WMDE: the size of the main window, as last reported.
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    #[inline]
+    pub(crate) const fn window_size(&self) -> iced::Size {
+        iced::Size::new(self.window.width, self.window.height)
     }
 
     #[inline]
