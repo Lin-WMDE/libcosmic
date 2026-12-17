@@ -71,7 +71,7 @@ pub(crate) fn view<App: Application>(
     // A window on its way out shows nothing: one closed, or one whose dialog has a new
     // window since.
     let dialog = if core.dialog_window == Some(id) {
-        app.dialog()
+        crate::widget::dialog::in_window(|| app.dialog())
     } else {
         None
     };
