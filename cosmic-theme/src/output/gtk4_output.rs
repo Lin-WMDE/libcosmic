@@ -6,7 +6,7 @@ use palette::{Darken, IntoColor, Lighten, Srgba, WithAlpha};
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{OutputError, to_rgba};
 
@@ -208,10 +208,10 @@ impl Theme {
             return Err(OutputError::MissingConfigDir);
         };
 
-        let name = if self.is_dark {
-            "dark.css"
+        let (name, gtk4_name) = if self.is_dark {
+            ("dark.css", "dark-gtk4.css")
         } else {
-            "light.css"
+            ("light.css", "light-gtk4.css")
         };
 
         config_dir.extend(["gtk-4.0", "wmde"]);
@@ -219,19 +219,11 @@ impl Theme {
             std::fs::create_dir_all(&config_dir).map_err(OutputError::Io)?;
         }
 
-        let file_path = config_dir.join(name);
-        let tmp_file_path = config_dir.join(name.to_owned() + "~");
-
-        // Write to tmp_file_path first, then move it to file_path
-        let mut tmp_file = File::create(&tmp_file_path).map_err(OutputError::Io)?;
-        let res = tmp_file
-            .write_all(css_str.as_bytes())
-            .and_then(|_| tmp_file.flush())
-            .and_then(|_| std::fs::rename(&tmp_file_path, file_path));
-        if let Err(e) = res {
-            _ = std::fs::remove_file(&tmp_file_path);
-            return Err(OutputError::Io(e));
-        }
+        // GTK 3 reads only the colours; GTK 4 also the WMDE theme's rules for libadwaita apps,
+        // which ignore gtk-theme and read nothing but the user's gtk.css.
+        write_atomic(&config_dir, name, &css_str).map_err(OutputError::Io)?;
+        let gtk4_css = with_libadwaita_rules(&css_str, wmde_libadwaita_css().as_deref());
+        write_atomic(&config_dir, gtk4_name, &gtk4_css).map_err(OutputError::Io)?;
 
         Ok(())
     }
@@ -254,13 +246,22 @@ impl Theme {
         fs::create_dir_all(&gtk3).map_err(OutputError::Io)?;
 
         let cosmic_css_dir = gtk4.join("wmde");
-        let cosmic_css = cosmic_css_dir.join(if is_dark { "dark.css" } else { "light.css" });
+        let (name, gtk4_name) = if is_dark {
+            ("dark.css", "dark-gtk4.css")
+        } else {
+            ("light.css", "light-gtk4.css")
+        };
+        let gtk3_css = cosmic_css_dir.join(name);
+        // A colour file written before the GTK 4 one existed: GTK 4 keeps the colours alone.
+        let gtk4_css = Some(cosmic_css_dir.join(gtk4_name))
+            .filter(|path| path.is_file())
+            .unwrap_or_else(|| gtk3_css.clone());
 
         gtk4.push("gtk.css");
         gtk3.push("gtk.css");
 
         #[cfg(target_family = "unix")]
-        for gtk_dest in [&gtk4, &gtk3] {
+        for (gtk_dest, cosmic_css) in [(&gtk4, &gtk4_css), (&gtk3, &gtk3_css)] {
             use std::os::unix::fs::symlink;
             Self::backup_non_cosmic_css(gtk_dest, &cosmic_css_dir).map_err(OutputError::Io)?;
 
@@ -268,7 +269,7 @@ impl Theme {
                 fs::remove_file(gtk_dest).map_err(OutputError::Io)?;
             }
 
-            symlink(&cosmic_css, gtk_dest).map_err(OutputError::Io)?;
+            symlink(cosmic_css, gtk_dest).map_err(OutputError::Io)?;
         }
         Ok(())
     }
@@ -331,6 +332,61 @@ impl Theme {
     }
 }
 
+/// Writes `content` to `dir/name` through a temporary file, so that GTK never reads half a file.
+fn write_atomic(dir: &Path, name: &str, content: &str) -> io::Result<()> {
+    let file_path = dir.join(name);
+    let tmp_file_path = dir.join(name.to_owned() + "~");
+    let res = File::create(&tmp_file_path).and_then(|mut tmp_file| {
+        tmp_file.write_all(content.as_bytes())?;
+        tmp_file.flush()?;
+        fs::rename(&tmp_file_path, file_path)
+    });
+    if res.is_err() {
+        _ = fs::remove_file(&tmp_file_path);
+    }
+    res
+}
+
+/// The WMDE GTK theme's rules for libadwaita apps, looked for where GTK looks for themes:
+/// `$XDG_DATA_HOME/themes`, `~/.themes`, then `$XDG_DATA_DIRS/themes`.
+fn wmde_libadwaita_css() -> Option<PathBuf> {
+    const FILE: [&str; 3] = ["WMDE", "gtk-4.0", "libadwaita.css"];
+    let data_dirs = std::env::var("XDG_DATA_DIRS")
+        .ok()
+        .filter(|dirs| !dirs.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
+    let themes = dirs::data_dir()
+        .map(|data| data.join("themes"))
+        .into_iter()
+        .chain(dirs::home_dir().map(|home| home.join(".themes")))
+        .chain(
+            data_dirs
+                .split(':')
+                .filter(|dir| !dir.is_empty())
+                .map(|dir| Path::new(dir).join("themes")),
+        );
+    themes
+        .map(|dir| FILE.iter().fold(dir, |path, part| path.join(part)))
+        .find(|path| path.is_file())
+}
+
+/// The GTK 4 colour file: the colours, after an `@import` of the libadwaita rules when the
+/// theme is installed. CSS takes `@import` before anything else; the rules find the colours
+/// all the same, as GTK looks a named colour up when it computes a style, not when it parses.
+fn with_libadwaita_rules(colours: &str, rules: Option<&Path>) -> String {
+    match rules {
+        Some(rules) => {
+            let path = rules
+                .display()
+                .to_string()
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"");
+            format!("@import url(\"{path}\");\n{colours}")
+        }
+        None => colours.to_owned(),
+    }
+}
+
 fn component_gtk4_css(prefix: &str, c: &Component) -> String {
     format!(
         r#"
@@ -370,6 +426,24 @@ fn color_css(prefix: &str, c_3: Srgba) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The libadwaita rules come first, as CSS takes an `@import` only before anything else,
+    /// and without the theme the GTK 4 file is the colours alone.
+    #[test]
+    fn the_gtk4_file_imports_the_libadwaita_rules_first() {
+        let colours = "@define-color window_bg_color #000000;\n";
+        let css = with_libadwaita_rules(
+            colours,
+            Some(Path::new("/usr/share/themes/WMDE/gtk-4.0/libadwaita.css")),
+        );
+        assert_eq!(
+            css,
+            "@import url(\"/usr/share/themes/WMDE/gtk-4.0/libadwaita.css\");\n@define-color window_bg_color #000000;\n"
+        );
+        assert_eq!(with_libadwaita_rules(colours, None), colours);
+        let quoted = with_libadwaita_rules("", Some(Path::new("/a \"b\"/c.css")));
+        assert_eq!(quoted, "@import url(\"/a \\\"b\\\"/c.css\");\n");
+    }
 
     /// The names the WMDE GTK theme draws its widgets with, each once, in both palettes.
     #[test]
