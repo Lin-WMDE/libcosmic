@@ -10,6 +10,8 @@ mod action;
 pub use action::Action;
 #[cfg(all(feature = "about", feature = "multi-window"))]
 pub(crate) mod about_window;
+#[cfg(all(wayland_platform, target_os = "linux"))]
+pub(crate) mod dialog_window;
 use cosmic_config::CosmicConfigEntry;
 #[cfg(feature = "winit")]
 pub mod window_preset;
@@ -378,7 +380,18 @@ where
     }
 
     /// Displays a dialog in the center of the application window when `Some`.
+    ///
+    /// WMDE: on Wayland the dialog gets a window of its own, sized to it, with the dialog
+    /// title bar ([`Application::dialog_title`]), and the main window takes no input while
+    /// it is open. Closing that window calls [`Application::on_escape`], as Escape does: an
+    /// application's Escape should cancel its dialog.
     fn dialog(&self) -> Option<Element<'_, Self::Message>> {
+        None
+    }
+
+    /// WMDE: the title of the window [`Application::dialog`] is shown in. `None` gives it the
+    /// main window's title.
+    fn dialog_title(&self) -> Option<String> {
         None
     }
 
@@ -1027,7 +1040,22 @@ impl<App: Application> ApplicationExt for App {
         // Show any current dialog on top and centered over the view content
         // We have to use a popover even without a dialog to keep the tree from changing
         let mut popover = popover(view_column).modal(true);
-        if let Some(dialog) = self
+        // WMDE: a dialog in a window of its own (`dialog_window`) leaves only the modal layer
+        // here, and a press on it brings the dialog window to the front.
+        #[cfg(all(wayland_platform, target_os = "linux"))]
+        let modal_layer = core.dialog_window.map(|_| {
+            Element::from(
+                crate::widget::mouse_area(
+                    space::horizontal().width(Length::Fill).height(Length::Fill),
+                )
+                .on_press(crate::Action::Cosmic(Action::DialogFocus)),
+            )
+        });
+        #[cfg(not(all(wayland_platform, target_os = "linux")))]
+        let modal_layer: Option<Element<'_, crate::Action<Self::Message>>> = None;
+        if let Some(modal_layer) = modal_layer {
+            popover = popover.popup(modal_layer);
+        } else if let Some(dialog) = self
             .dialog()
             .map(|w| Element::from(id_container(w, iced_core::id::Id::new("COSMIC_dialog"))))
         {

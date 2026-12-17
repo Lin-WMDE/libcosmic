@@ -27,10 +27,21 @@ pub enum Action {
     AppThemeChange(Theme),
     /// Requests to close the window.
     Close,
+    /// WMDE: window `0` was asked to close - its close button, Alt+F4 or the compositor.
+    /// Delivered only for windows opened with `exit_on_close_request: false`; the framework
+    /// acts on it only for the dialog window.
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    CloseRequested(iced::window::Id),
     /// Closes or shows the context drawer.
     ContextDrawer(bool),
     #[cfg(feature = "single-instance")]
     DbusConnection(zbus::Connection),
+    /// WMDE: the dialog window's header bar was dragged.
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    DialogDrag,
+    /// WMDE: the main window was pressed while the dialog window is open.
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    DialogFocus,
     /// Requests to drag the window.
     Drag,
     /// Window focus changed

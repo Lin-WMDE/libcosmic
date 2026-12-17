@@ -5,6 +5,7 @@
 
 use iced::widget;
 use iced_core::event::Event;
+use iced_core::keyboard::{self, key::Named};
 use iced_core::widget::{Operation, Tree};
 use iced_core::{
     Clipboard, Element, Layout, Length, Point, Rectangle, Shell, Size, Vector, Widget, layout,
@@ -12,6 +13,27 @@ use iced_core::{
 };
 
 pub use iced_widget::container::{Catalog, Style};
+
+/// WMDE: whether a modal layer captures `event`, a key press nothing inside it took.
+///
+/// A modal layer - the popup of a modal [`Popover`], or the window an application dialog is
+/// shown in - would otherwise hand such a press on to the application as uncaptured, and its
+/// shortcuts and type-to-search would run behind the dialog. The keys a dialog answers to
+/// stay uncaptured: Escape (cancel, through `Application::on_escape`), Enter (an
+/// application's default button) and Tab (focus within the dialog). Releases and modifier
+/// changes are never captured, so key state stays in step.
+pub(crate) fn modal_captures(event: &Event) -> bool {
+    let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+        return false;
+    };
+
+    let plain = !(modifiers.control() || modifiers.alt() || modifiers.logo());
+    !(plain
+        && matches!(
+            key,
+            keyboard::Key::Named(Named::Escape | Named::Enter | Named::Tab)
+        ))
+}
 
 pub fn popover<'a, Message, Renderer>(
     content: impl Into<Element<'a, Message, crate::Theme, Renderer>>,
@@ -159,6 +181,17 @@ where
             if self.modal {
                 if matches!(event, Event::Mouse(_) | Event::Touch(_)) {
                     shell.capture_event();
+                    return;
+                }
+                // WMDE: nor do keys reach the content behind a modal popup: they typed into
+                // its focused field. Not captured here - what the popup let through is left
+                // to the application's own key handling (see `modal_captures`).
+                if matches!(
+                    event,
+                    Event::Keyboard(
+                        keyboard::Event::KeyPressed { .. } | keyboard::Event::KeyReleased { .. }
+                    ) | Event::InputMethod(_)
+                ) {
                     return;
                 }
             } else if let Some(on_close) = self.on_close.as_ref()
@@ -443,7 +476,11 @@ where
             clipboard,
             shell,
             &layout.bounds(),
-        )
+        );
+
+        if self.modal && !shell.is_event_captured() && modal_captures(event) {
+            shell.capture_event();
+        }
     }
 
     fn mouse_interaction(
@@ -514,4 +551,78 @@ fn content_tree(tree: &Tree) -> &Tree {
 /// The first child in [`Popover::children`] is always the wrapped content.
 fn content_tree_mut(tree: &mut Tree) -> &mut Tree {
     &mut tree.children[0]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::modal_captures;
+    use iced_core::event::Event;
+    use iced_core::keyboard::key::{NativeCode, Physical};
+    use iced_core::keyboard::{self, Key, Location, Modifiers, key::Named};
+
+    fn press(key: Key, modifiers: Modifiers) -> Event {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            modified_key: key.clone(),
+            key,
+            physical_key: Physical::Unidentified(NativeCode::Unidentified),
+            location: Location::Standard,
+            modifiers,
+            text: None,
+            repeat: false,
+        })
+    }
+
+    #[test]
+    fn a_dialog_keeps_its_own_keys() {
+        for named in [Named::Escape, Named::Enter, Named::Tab] {
+            assert!(!modal_captures(&press(
+                Key::Named(named),
+                Modifiers::empty()
+            )));
+        }
+        assert!(!modal_captures(&press(
+            Key::Named(Named::Tab),
+            Modifiers::SHIFT
+        )));
+    }
+
+    #[test]
+    fn other_presses_are_captured() {
+        assert!(modal_captures(&press(
+            Key::Character("a".into()),
+            Modifiers::empty()
+        )));
+        assert!(modal_captures(&press(
+            Key::Character("s".into()),
+            Modifiers::CTRL
+        )));
+        assert!(modal_captures(&press(
+            Key::Named(Named::Delete),
+            Modifiers::empty()
+        )));
+        assert!(modal_captures(&press(
+            Key::Named(Named::Tab),
+            Modifiers::CTRL
+        )));
+        assert!(modal_captures(&press(
+            Key::Named(Named::Enter),
+            Modifiers::ALT
+        )));
+    }
+
+    #[test]
+    fn releases_and_modifiers_pass() {
+        assert!(!modal_captures(&Event::Keyboard(
+            keyboard::Event::ModifiersChanged(Modifiers::SHIFT)
+        )));
+        assert!(!modal_captures(&Event::Keyboard(
+            keyboard::Event::KeyReleased {
+                key: Key::Character("a".into()),
+                modified_key: Key::Character("a".into()),
+                physical_key: Physical::Unidentified(NativeCode::Unidentified),
+                location: Location::Standard,
+                modifiers: Modifiers::empty(),
+            }
+        )));
+    }
 }
