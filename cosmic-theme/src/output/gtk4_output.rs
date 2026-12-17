@@ -136,6 +136,34 @@ impl Theme {
             ("list_hover", self.list_button.hover),
             ("list_pressed", self.list_button.pressed),
             ("window_divider", background.divider),
+            // As text_input fills an entry.
+            ("entry_bg", background.small_widget.with_alpha(0.25)),
+            ("flat_hover", self.icon_button.hover),
+            ("flat_pressed", self.icon_button.pressed),
+            ("suggested_bg", self.accent_button.base),
+            ("suggested_fg", self.accent_button.on),
+            ("suggested_hover", self.accent_button.hover),
+            ("suggested_pressed", self.accent_button.pressed),
+            ("destructive_bg", self.destructive_button.base),
+            ("destructive_fg", self.destructive_button.on),
+            ("destructive_hover", self.destructive_button.hover),
+            ("destructive_pressed", self.destructive_button.pressed),
+            // As the toggler draws its track when off, and its knob.
+            (
+                "switch_off",
+                if self.is_dark {
+                    palette.neutral_6
+                } else {
+                    palette.neutral_5
+                },
+            ),
+            ("switch_knob", palette.neutral_2),
+            // As segmented_button draws a tab: active, hovered, pressed.
+            ("tab_active", palette.neutral_5.with_alpha(0.2)),
+            ("tab_hover", palette.neutral_5.with_alpha(0.3)),
+            ("tab_pressed", palette.neutral_5.with_alpha(0.25)),
+            // As a dropdown lights its hovered and selected rows.
+            ("popup_hover", primary.component.hover),
         ];
         for (name, color) in wmde {
             css.push_str(&format!(
@@ -361,6 +389,23 @@ mod tests {
             "list_hover",
             "list_pressed",
             "window_divider",
+            "entry_bg",
+            "flat_hover",
+            "flat_pressed",
+            "suggested_bg",
+            "suggested_fg",
+            "suggested_hover",
+            "suggested_pressed",
+            "destructive_bg",
+            "destructive_fg",
+            "destructive_hover",
+            "destructive_pressed",
+            "switch_off",
+            "switch_knob",
+            "tab_active",
+            "tab_hover",
+            "tab_pressed",
+            "popup_hover",
         ];
         for theme in [Theme::dark_default(), Theme::light_default()] {
             let css = theme.as_gtk4();
