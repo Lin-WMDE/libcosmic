@@ -89,7 +89,7 @@ impl Theme {
 
 @define-color headerbar_bg_color {headerbar_bg};
 @define-color headerbar_fg_color {headerbar_fg};
-@define-color headerbar_border_color_color {headerbar_border_color};
+@define-color headerbar_border_color {headerbar_border_color};
 @define-color headerbar_backdrop_color {headerbar_backdrop};
 
 @define-color sidebar_bg_color {sidebar_bg};
