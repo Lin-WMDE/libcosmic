@@ -95,6 +95,12 @@ where
             text_size: None,
             text_line_height: text::LineHeight::Relative(1.2),
             font: None,
+            // WMDE: built for the window a dialog is shown in, the list opens as a popup of
+            // that window (`window_popup`): an overlay would be cut to the dialog.
+            #[cfg(all(wayland_platform, target_os = "linux"))]
+            window_id: crate::widget::dialog::building_for_window()
+                .then(crate::widget::text_context_menu::current_window_id),
+            #[cfg(not(all(wayland_platform, target_os = "linux")))]
             window_id: None,
             #[cfg(wayland_platform)]
             positioner: iced_runtime::platform_specific::wayland::popup::SctkPositioner::default(),
@@ -144,6 +150,15 @@ where
             font,
             on_surface_action: Some(Arc::new(on_surface_action)),
             action_map: Some(Arc::new(action_map)),
+            // WMDE: built for the window a dialog is shown in, the popup belongs to that
+            // window, whatever parent the application names: its position is that window's.
+            #[cfg(target_os = "linux")]
+            window_id: Some(if crate::widget::dialog::building_for_window() {
+                crate::widget::text_context_menu::current_window_id()
+            } else {
+                parent_id
+            }),
+            #[cfg(not(target_os = "linux"))]
             window_id: Some(parent_id),
             positioner,
         }
@@ -410,6 +425,9 @@ pub struct State {
     hashes: Vec<u64>,
     selections: Vec<crate::Plain>,
     popup_id: window::Id,
+    /// WMDE: the option chosen in a popup the framework opened (`window_popup`).
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    chosen: Arc<Mutex<Option<usize>>>,
 }
 
 impl State {
@@ -429,6 +447,8 @@ impl State {
             popup_id: window::Id::unique(),
             close_operation: false,
             open_operation: false,
+            #[cfg(all(wayland_platform, target_os = "linux"))]
+            chosen: Arc::new(Mutex::new(None)),
         }
     }
 }
@@ -563,6 +583,19 @@ pub fn update<
 ) {
     let state = state();
 
+    // WMDE: an option chosen in a popup the framework opened becomes this dropdown's message
+    // here, where it passes through the application's mapping like any other.
+    #[cfg(all(wayland_platform, target_os = "linux"))]
+    if on_surface_action.is_none()
+        && let Some(index) = state
+            .chosen
+            .lock()
+            .ok()
+            .and_then(|mut chosen| chosen.take())
+    {
+        shell.publish((on_selected)(index));
+    }
+
     // WMDE: the compositor dismissed our popup (Esc, a click into another client): nothing else
     // tells this state about it, and a stale `is_open` would swallow the next click. The id
     // check keeps a late Done of an older popup from closing a list opened again since.
@@ -585,11 +618,7 @@ pub fn update<
         let id = window::Id::unique();
         state.popup_id = id;
         #[cfg(wayland_platform)]
-        if let Some(((on_surface_action, parent), action_map)) = on_surface_action
-            .as_ref()
-            .zip(_window_id)
-            .zip(action_map.clone())
-        {
+        if let Some(parent) = _window_id {
             use iced_runtime::platform_specific::wayland::popup::{
                 SctkPopupSettings, SctkPositioner,
             };
@@ -617,13 +646,9 @@ pub fn update<
             let icons: Cow<'static, [Handle]> = Cow::Owned(icons.to_vec());
             let selections: Cow<'static, [S]> = Cow::Owned(selections.to_vec());
             let state = state.clone();
-            let on_close = surface::action::destroy_popup(id);
-            let on_surface_action_clone = on_surface_action.clone();
             let translation = layout.virtual_offset();
-            let get_popup_action = surface::action::simple_popup::<AppMessage>(
-                LiveSettings::default,
-                move || {
-                    SctkPopupSettings {
+            let settings = move || {
+                SctkPopupSettings {
                 parent,
                 id,
                 input_zone: None,
@@ -646,28 +671,65 @@ pub fn update<
                 grab: true,
                 close_with_children: true,
             }
-                },
-                Some(Box::new(move || {
-                    let action_map = action_map.clone();
-                    let on_selected = on_selected.clone();
-                    let e: Element<'static, crate::Action<AppMessage>> =
-                        Element::from(menu_widget(
-                            bounds,
-                            &state,
-                            gap,
-                            padding,
-                            text_size.unwrap_or(14.0),
-                            selections.clone(),
-                            icons.clone(),
-                            selected_option,
-                            Arc::new(move |i| on_selected.clone()(i)),
-                            Some(on_surface_action_clone(on_close.clone())),
-                        ))
-                        .map(move |m| crate::Action::App(action_map.clone()(m)));
-                    e
-                })),
-            );
-            shell.publish(on_surface_action(get_popup_action));
+            };
+
+            if let Some((on_surface_action, action_map)) =
+                on_surface_action.as_ref().zip(action_map.clone())
+            {
+                let on_close = surface::action::destroy_popup(id);
+                let on_surface_action_clone = on_surface_action.clone();
+                let get_popup_action = surface::action::simple_popup::<AppMessage>(
+                    LiveSettings::default,
+                    settings,
+                    Some(Box::new(move || {
+                        let action_map = action_map.clone();
+                        let on_selected = on_selected.clone();
+                        let e: Element<'static, crate::Action<AppMessage>> =
+                            Element::from(menu_widget(
+                                bounds,
+                                &state,
+                                gap,
+                                padding,
+                                text_size.unwrap_or(14.0),
+                                selections.clone(),
+                                icons.clone(),
+                                selected_option,
+                                Arc::new(move |i| on_selected.clone()(i)),
+                                Some(on_surface_action_clone(on_close.clone())),
+                            ))
+                            .map(move |m| crate::Action::App(action_map.clone()(m)));
+                        e
+                    })),
+                );
+                shell.publish(on_surface_action(get_popup_action));
+            } else {
+                // WMDE: no route to the application's surfaces - a dropdown in a dialog
+                // window. The framework opens the popup (`window_popup`).
+                #[cfg(target_os = "linux")]
+                {
+                    use super::window_popup::{Choice, PopupRequest};
+
+                    let chosen = state.chosen.clone();
+                    super::window_popup::open(PopupRequest {
+                        settings: settings(),
+                        view: Box::new(move || {
+                            menu_widget(
+                                bounds,
+                                &state,
+                                gap,
+                                padding,
+                                text_size.unwrap_or(14.0),
+                                selections.clone(),
+                                icons.clone(),
+                                selected_option,
+                                Arc::new(Choice::Selected),
+                                Some(Choice::Close),
+                            )
+                        }),
+                        chosen,
+                    });
+                }
+            }
         }
     };
 
@@ -682,6 +744,8 @@ pub fn update<
             #[cfg(wayland_platform)]
             if let Some(ref on_close) = on_surface_action {
                 shell.publish(on_close(surface::action::destroy_popup(state.popup_id)));
+            } else {
+                close_window_popup(_window_id, state.popup_id);
             }
         }
     }
@@ -706,6 +770,8 @@ pub fn update<
                 #[cfg(wayland_platform)]
                 if let Some(on_close) = on_surface_action {
                     shell.publish(on_close(surface::action::destroy_popup(state.popup_id)));
+                } else {
+                    close_window_popup(_window_id, state.popup_id);
                 }
                 shell.capture_event();
             } else if cursor.is_over(layout.bounds()) {
@@ -742,6 +808,8 @@ pub fn update<
                 #[cfg(wayland_platform)]
                 if let Some(on_close) = on_surface_action {
                     shell.publish(on_close(surface::action::destroy_popup(state.popup_id)));
+                } else {
+                    close_window_popup(_window_id, state.popup_id);
                 }
                 shell.capture_event();
             }
@@ -749,6 +817,17 @@ pub fn update<
 
         _ => {}
     }
+}
+
+/// WMDE: closes the popup of a dropdown that the framework opened (`window_popup`).
+#[cfg(wayland_platform)]
+fn close_window_popup(window_id: Option<window::Id>, popup: window::Id) {
+    #[cfg(target_os = "linux")]
+    if window_id.is_some() {
+        super::window_popup::close(popup);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (window_id, popup);
 }
 
 /// Returns the current [`mouse::Interaction`] of a [`Dropdown`].

@@ -11,6 +11,8 @@ pub use menu::Menu;
 
 pub mod multi;
 pub mod operation;
+#[cfg(all(wayland_platform, target_os = "linux"))]
+pub(crate) mod window_popup;
 
 mod widget;
 pub use widget::*;

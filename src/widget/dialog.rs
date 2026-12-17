@@ -13,7 +13,14 @@ thread_local! {
     static IN_WINDOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// WMDE: whether a dialog for a window of its own is being built (see [`in_window`]).
+#[cfg(all(wayland_platform, target_os = "linux"))]
+pub(crate) fn building_for_window() -> bool {
+    IN_WINDOW.with(std::cell::Cell::get)
+}
+
 /// WMDE: builds, through `f`, a dialog that is shown in a window of its own.
+#[cfg(all(wayland_platform, target_os = "linux"))]
 pub(crate) fn in_window<R>(f: impl FnOnce() -> R) -> R {
     let before = IN_WINDOW.with(|flag| flag.replace(true));
     let result = f();
