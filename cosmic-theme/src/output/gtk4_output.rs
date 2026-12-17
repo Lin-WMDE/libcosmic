@@ -119,6 +119,31 @@ impl Theme {
 "#
         );
 
+        // WMDE's own names for the widget rules of the WMDE GTK theme; libadwaita reads none of
+        // them, so they cannot clash with its names.
+        let wmde = [
+            ("component_bg", background.component.base),
+            ("component_fg", background.component.on),
+            ("component_hover", background.component.hover),
+            ("component_pressed", background.component.pressed),
+            ("component_divider", background.component.divider),
+            ("component_disabled_fg", background.component.on_disabled),
+            ("accent_text", self.accent_text_color()),
+            ("button_bg", self.button.base),
+            ("button_fg", self.button.on),
+            ("button_hover", self.button.hover),
+            ("button_pressed", self.button.pressed),
+            ("list_hover", self.list_button.hover),
+            ("list_pressed", self.list_button.pressed),
+            ("window_divider", background.divider),
+        ];
+        for (name, color) in wmde {
+            css.push_str(&format!(
+                "@define-color wmde_{name}_color {};\n",
+                to_rgba(color)
+            ));
+        }
+
         css.push_str(&component_gtk4_css("accent", accent));
         css.push_str(&component_gtk4_css("destructive", destructive));
         css.push_str(&component_gtk4_css("warning", warning));
@@ -312,4 +337,42 @@ fn color_css(prefix: &str, c_3: Srgba) -> String {
 @define-color {prefix}_5 {c_5};
 "#
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names the WMDE GTK theme draws its widgets with, each once, in both palettes.
+    #[test]
+    fn both_palettes_define_wmde_s_widget_colours() {
+        let names = [
+            "component_bg",
+            "component_fg",
+            "component_hover",
+            "component_pressed",
+            "component_divider",
+            "component_disabled_fg",
+            "accent_text",
+            "button_bg",
+            "button_fg",
+            "button_hover",
+            "button_pressed",
+            "list_hover",
+            "list_pressed",
+            "window_divider",
+        ];
+        for theme in [Theme::dark_default(), Theme::light_default()] {
+            let css = theme.as_gtk4();
+            for name in names {
+                let line = format!("@define-color wmde_{name}_color ");
+                assert_eq!(
+                    css.matches(&line).count(),
+                    1,
+                    "{line} in a {} theme",
+                    if theme.is_dark { "dark" } else { "light" }
+                );
+            }
+        }
+    }
 }
