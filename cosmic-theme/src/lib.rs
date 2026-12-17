@@ -15,6 +15,8 @@ mod output;
 
 /// composite colors in srgb
 pub mod composite;
+/// WMDE: the GTK theme, font and title bar buttons handed to GTK programs
+pub mod gtk_desktop;
 /// get color steps
 pub mod steps;
 
