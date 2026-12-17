@@ -552,6 +552,24 @@ where
             ));
         }
 
+        // WMDE: the same for the popups of dropdowns in a dialog window, closes first.
+        #[cfg(all(wayland_platform, target_os = "linux"))]
+        {
+            use crate::widget::dropdown::window_popup;
+
+            for id in window_popup::take_destroys() {
+                task = task.chain(iced_winit::commands::popup::destroy_popup(id));
+            }
+            for request in window_popup::take_requests() {
+                let (settings, view) = window_popup::into_popup_view::<T::Message>(request);
+                task = task.chain(self.get_popup(
+                    settings,
+                    Box::new(|_| LiveSettings::default()),
+                    Some(Box::new(move |_| view())),
+                ));
+            }
+        }
+
         #[cfg(all(wayland_platform, target_os = "linux"))]
         {
             task = self.sync_dialog_window(task);
@@ -1626,7 +1644,7 @@ impl<App: Application> Cosmic<App> {
                 // `surface_views`.
                 self.get_window(
                     id,
-                    dialog_window::settings(App::APP_ID),
+                    dialog_window::settings(App::APP_ID, self.app.core().main_window_id()),
                     Box::new(|_| LiveSettings::default()),
                     Some(Box::new(move |app: &App| dialog_window::view(app, id))),
                 )

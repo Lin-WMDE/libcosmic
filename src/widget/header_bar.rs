@@ -179,6 +179,9 @@ impl<'a, Message> HeaderBarWidget<'a, Message> {
         }
     }
 
+    /// WMDE: where the window controls come in [`Self::elems`].
+    const CONTROLS: usize = 2;
+
     fn elems(&self) -> impl Iterator<Item = &Element<'a, Message>> {
         std::iter::once(&self.start)
             .chain(std::iter::once(&self.end))
@@ -380,10 +383,15 @@ impl<'a, Message: Clone + 'static> Widget<Message, crate::Theme, crate::Renderer
         renderer: &crate::Renderer,
         operation: &mut dyn iced_core::widget::Operation<()>,
     ) {
+        // WMDE: the window buttons are no Tab stops, as in Windows. They draw no focus, so Tab
+        // landed on them unseen - in a dialog window, on its close button. Escape and Alt+F4
+        // stand in for them.
         self.elems_mut()
             .zip(&mut state.children)
             .zip(layout.children())
-            .for_each(|((e, s), l)| {
+            .enumerate()
+            .filter(|(index, _)| *index != Self::CONTROLS)
+            .for_each(|(_, ((e, s), l))| {
                 e.as_widget_mut().operate(s, l, renderer, operation);
             });
     }

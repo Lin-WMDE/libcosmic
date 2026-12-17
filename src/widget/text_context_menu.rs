@@ -156,7 +156,7 @@ struct PopupWake;
 
 /// Nudges the runtime so `Cosmic::update()` runs and drains the popup queues.
 #[cfg(wayland_platform)]
-fn wake_runtime() {
+pub(crate) fn wake_runtime() {
     if let Some(tx) = WAKE_TX.get() {
         let _ = tx.clone().try_send(());
     }

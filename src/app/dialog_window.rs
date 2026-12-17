@@ -51,13 +51,16 @@ pub(crate) fn title<App: Application>(app: &App) -> String {
     })
 }
 
-/// Settings for the dialog window of an application.
-pub(crate) fn settings(application_id: &str) -> window::Settings {
+/// Settings for the dialog window of an application whose main window is `parent`.
+pub(crate) fn settings(application_id: &str, parent: Option<window::Id>) -> window::Settings {
     // The preset's size is only where the window starts: `autosize` in `view` sets the
     // size, and the equal minimum and maximum with it.
     let mut settings = WindowPreset::dialog(INITIAL_SIZE).settings(application_id);
     // A close goes to the application, as Cancel: see `Action::CloseRequested`.
     settings.exit_on_close_request = false;
+    // A modal child of the main window: the compositor centres it on its parent when it maps.
+    settings.platform_specific.parent = parent;
+    settings.platform_specific.modal = true;
     settings
 }
 
