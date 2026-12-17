@@ -350,23 +350,9 @@ fn write_atomic(dir: &Path, name: &str, content: &str) -> io::Result<()> {
 /// The WMDE GTK theme's rules for libadwaita apps, looked for where GTK looks for themes:
 /// `$XDG_DATA_HOME/themes`, `~/.themes`, then `$XDG_DATA_DIRS/themes`.
 fn wmde_libadwaita_css() -> Option<PathBuf> {
-    const FILE: [&str; 3] = ["WMDE", "gtk-4.0", "libadwaita.css"];
-    let data_dirs = std::env::var("XDG_DATA_DIRS")
-        .ok()
-        .filter(|dirs| !dirs.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
-    let themes = dirs::data_dir()
-        .map(|data| data.join("themes"))
+    crate::gtk_desktop::gtk_theme_dirs()
         .into_iter()
-        .chain(dirs::home_dir().map(|home| home.join(".themes")))
-        .chain(
-            data_dirs
-                .split(':')
-                .filter(|dir| !dir.is_empty())
-                .map(|dir| Path::new(dir).join("themes")),
-        );
-    themes
-        .map(|dir| FILE.iter().fold(dir, |path, part| path.join(part)))
+        .map(|dir| dir.join("WMDE").join("gtk-4.0").join("libadwaita.css"))
         .find(|path| path.is_file())
 }
 
