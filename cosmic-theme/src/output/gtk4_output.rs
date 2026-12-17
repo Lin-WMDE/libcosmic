@@ -164,6 +164,42 @@ impl Theme {
             ("tab_pressed", palette.neutral_5.with_alpha(0.25)),
             // As a dropdown lights its hovered and selected rows.
             ("popup_hover", primary.component.hover),
+            // As a checkbox draws its box, and a hovered checkbox or radio.
+            ("check_bg", background.small_widget),
+            ("check_border", palette.neutral_8),
+            (
+                "check_hover",
+                over(palette.neutral_0.with_alpha(0.1), background.small_widget),
+            ),
+            ("check_checked_hover", accent.hover),
+            (
+                "radio_checked_hover",
+                over(palette.neutral_0.with_alpha(0.1), accent.base),
+            ),
+            // As a slider draws its inactive track and the ring of its handle.
+            (
+                "slider_track",
+                match (self.is_high_contrast, self.is_dark) {
+                    (true, true) => palette.neutral_5,
+                    (true, false) => palette.neutral_3,
+                    (false, _) => palette.neutral_6,
+                },
+            ),
+            ("slider_hover_ring", palette.neutral_10.with_alpha(0.1)),
+            ("slider_drag_ring", palette.neutral_10.with_alpha(0.2)),
+            // As a scrollable draws its scroller and its rail.
+            (
+                "scrollbar_thumb",
+                if self.is_dark {
+                    palette.neutral_6
+                } else {
+                    palette.neutral_5
+                }
+                .with_alpha(0.7),
+            ),
+            ("scrollbar_trough", background.small_widget.with_alpha(0.7)),
+            // As a tooltip fills its box.
+            ("tooltip_bg", palette.neutral_2),
         ];
         for (name, color) in wmde {
             css.push_str(&format!(
@@ -466,6 +502,17 @@ mod tests {
             "tab_hover",
             "tab_pressed",
             "popup_hover",
+            "check_bg",
+            "check_border",
+            "check_hover",
+            "check_checked_hover",
+            "radio_checked_hover",
+            "slider_track",
+            "slider_hover_ring",
+            "slider_drag_ring",
+            "scrollbar_thumb",
+            "scrollbar_trough",
+            "tooltip_bg",
         ];
         for theme in [Theme::dark_default(), Theme::light_default()] {
             let css = theme.as_gtk4();
