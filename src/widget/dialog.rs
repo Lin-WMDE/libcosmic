@@ -171,6 +171,31 @@ impl<'a, Message: Clone + 'static> From<Dialog<'a, Message>> for Element<'a, Mes
         }
         content_row = content_row.push(content_col);
 
+        if IN_WINDOW.with(std::cell::Cell::get) {
+            // As a message box: every button on the right, the tertiary one first, so that a
+            // text button's own padding does not set it off from the content's edge.
+            let mut button_row = widget::row::with_capacity(4).spacing(WINDOW_BUTTON_SPACING);
+            button_row = button_row.push(widget::space::horizontal());
+            for button in [
+                dialog.tertiary_action,
+                dialog.secondary_action,
+                dialog.primary_action,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                button_row = button_row.push(button);
+            }
+            return window_form(
+                dialog.width,
+                dialog.height,
+                dialog.max_width,
+                dialog.max_height,
+                content_row.into(),
+                button_row.into(),
+            );
+        }
+
         let mut button_row = widget::row::with_capacity(4).spacing(space_xxs);
         if let Some(button) = dialog.tertiary_action {
             button_row = button_row.push(button);
@@ -181,18 +206,6 @@ impl<'a, Message: Clone + 'static> From<Dialog<'a, Message>> for Element<'a, Mes
         }
         if let Some(button) = dialog.primary_action {
             button_row = button_row.push(button);
-        }
-
-        if IN_WINDOW.with(std::cell::Cell::get) {
-            let button_row = button_row.spacing(WINDOW_BUTTON_SPACING);
-            return window_form(
-                dialog.width,
-                dialog.height,
-                dialog.max_width,
-                dialog.max_height,
-                content_row.into(),
-                button_row.into(),
-            );
         }
 
         let mut container = widget::container(
@@ -231,7 +244,16 @@ fn window_form<'a, Message: Clone + 'static>(
         .padding(WINDOW_BODY_PADDING)
         .width(Length::Fill)
         .height(height.map_or(Length::Shrink, |_| Length::Fill))
-        .class(theme::Container::Primary);
+        // Square: the band runs from frame to frame, under the title bar and over the footer.
+        .class(theme::Container::custom(|theme| {
+            let primary = theme.cosmic().primary(theme.transparent);
+            iced::widget::container::Style {
+                icon_color: Some(primary.on.into()),
+                text_color: Some(primary.on.into()),
+                background: Some(iced::Background::Color(primary.base.into())),
+                ..Default::default()
+            }
+        }));
 
     // Square at the top, the window's radius at the bottom, less the frame's 1px: the footer
     // fills the window's bottom corners.
