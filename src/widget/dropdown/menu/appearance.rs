@@ -23,9 +23,9 @@ pub struct Appearance {
     pub hovered_text_color: Color,
     /// Background when hovered
     pub hovered_background: Background,
-    /// Text color when selected
+    /// Color of the check mark of the selected option (WMDE: its label keeps `text_color`)
     pub selected_text_color: Color,
-    /// Background when selected
+    /// Background when selected (WMDE: unused, the selected option has no fill of its own)
     pub selected_background: Background,
     /// Description text color
     pub description_color: Color,

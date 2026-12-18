@@ -195,7 +195,9 @@ impl<'a, S: AsRef<str>, Message: 'a, Item: Clone + PartialEq + 'static>
             state,
             self.gap,
             self.padding,
-            self.text_size.unwrap_or(14.0),
+            // WMDE: the list is a menu and takes the interface text size, as menu items do.
+            self.text_size
+                .unwrap_or_else(|| text::Renderer::default_size(renderer).0),
             self.font,
             self.text_line_height,
             self.selections,
@@ -326,7 +328,8 @@ pub fn update<'a, S: AsRef<str>, Message, Item: Clone + PartialEq + 'static + 'a
                 shell.capture_event();
             } else if cursor.is_over(layout.bounds()) {
                 state.is_open = true;
-                state.hovered_option = selections.selected.clone();
+                // WMDE: as in a menu, no row is highlighted until the pointer is over it.
+                state.hovered_option = None;
 
                 shell.capture_event();
             }
@@ -375,8 +378,8 @@ pub fn overlay<'a, S: AsRef<str>, Message: 'a, Item: Clone + PartialEq + 'static
     layout: Layout<'_>,
     _renderer: &crate::Renderer,
     state: &'a mut State<Item>,
-    gap: f32,
-    padding: Padding,
+    _gap: f32,
+    _padding: Padding,
     text_size: f32,
     font: Option<crate::font::Font>,
     text_line_height: text::LineHeight,
@@ -422,8 +425,7 @@ pub fn overlay<'a, S: AsRef<str>, Message: 'a, Item: Clone + PartialEq + 'static
                 };
 
             let mut desc_count = 0;
-            padding.x().mul_add(
-                2.0,
+            crate::widget::dropdown::menu::list_width(
                 selections
                     .elements()
                     .map(|element| match element {
@@ -457,17 +459,15 @@ pub fn overlay<'a, S: AsRef<str>, Message: 'a, Item: Clone + PartialEq + 'static
                             measure(option.as_ref(), paragraph, text_line_height)
                         }
 
-                        super::menu::OptionElement::Separator => 1.0,
+                        super::menu::OptionElement::Separator => 0.0,
                     })
                     .fold(0.0, |next, current| current.max(next)),
-            ) + gap
-                + 16.0
+            )
         })
-        .padding(padding)
         .text_size(text_size);
 
+        // WMDE: the frame of the list starts under the left edge of the field.
         let mut position = layout.position();
-        position.x -= padding.left;
         position.x += translation.x;
         position.y += translation.y;
         Some(menu.overlay(position, bounds.height))

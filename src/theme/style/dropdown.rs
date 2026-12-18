@@ -11,30 +11,24 @@ impl dropdown::menu::StyleSheet for Theme {
     fn appearance(&self, _style: &Self::Style) -> dropdown::menu::Appearance {
         let cosmic = self.cosmic();
 
+        // WMDE: the list is a menu (the menu standard of the stack): the colors of a menu
+        // item, a square frame of `menu::RADIUS`, the check mark in the accent color.
+        let component = &cosmic.background(self.transparent).component;
+
         dropdown::menu::Appearance {
-            text_color: cosmic.on_bg_color().into(),
-            background: Background::Color(
-                cosmic.background(self.transparent).component.base.into(),
-            ),
+            text_color: component.on.into(),
+            background: Background::Color(component.base.into()),
             border_width: 0.0,
-            border_radius: cosmic.corner_radii.radius_m.into(),
+            border_radius: crate::widget::menu::RADIUS.into(),
             border_color: Color::TRANSPARENT,
 
-            hovered_text_color: cosmic.on_bg_color().into(),
-            hovered_background: Background::Color(
-                cosmic.primary(self.transparent).component.hover.into(),
-            ),
+            hovered_text_color: component.on.into(),
+            hovered_background: Background::Color(component.hover.into()),
 
             selected_text_color: cosmic.accent_text_color().into(),
-            selected_background: Background::Color(
-                cosmic.primary(self.transparent).component.hover.into(),
-            ),
+            selected_background: Background::Color(Color::TRANSPARENT),
 
-            description_color: cosmic
-                .primary(self.transparent)
-                .component
-                .on_disabled
-                .into(),
+            description_color: component.on_disabled.into(),
         }
     }
 }

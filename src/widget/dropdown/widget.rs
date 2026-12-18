@@ -9,7 +9,7 @@ use crate::{Element, surface};
 use derive_setters::Setters;
 use iced::window;
 use iced_core::event::Event;
-use iced_core::text::{self, Paragraph, Text};
+use iced_core::text::{self, Text};
 use iced_core::widget::tree::{self, Tree};
 use iced_core::{
     Clipboard, Layout, Length, Padding, Pixels, Rectangle, Shadow, Shell, Size, Vector, Widget,
@@ -295,7 +295,11 @@ where
             &self.icons,
             self.gap,
             self.padding,
-            self.text_size,
+            // WMDE: the list rows use the interface text size unless the dropdown sets one.
+            Some(
+                self.text_size
+                    .unwrap_or_else(|| text::Renderer::default_size(_renderer).0),
+            ),
             self.font,
             self.selected,
         )
@@ -374,7 +378,9 @@ where
             state,
             self.gap,
             self.padding,
-            self.text_size.unwrap_or(14.0),
+            // WMDE: the list is a menu and takes the interface text size, as menu items do.
+            self.text_size
+                .unwrap_or_else(|| text::Renderer::default_size(renderer).0),
             self.text_line_height,
             self.font,
             &self.selections,
@@ -613,8 +619,10 @@ pub fn update<
                 on_selected: Arc<dyn Fn(usize) -> Message + Send + Sync + 'static>| {
         state.is_open.store(true, Ordering::Relaxed);
         shell.request_redraw();
+        // WMDE: as in a menu, no row is highlighted until the pointer is over it; the chosen
+        // option is marked by its check mark.
         let mut hovered_guard = state.hovered_option.lock().unwrap();
-        *hovered_guard = selected;
+        *hovered_guard = None;
         let id = window::Id::unique();
         state.popup_id = id;
         #[cfg(wayland_platform)]
@@ -631,17 +639,8 @@ pub fn update<
                 width: bounds.width as i32,
                 height: bounds.height as i32,
             };
-            let icon_width = if icons.is_empty() { 0.0 } else { 24.0 };
-            let measure = |_label: &str, selection_paragraph: &crate::Paragraph| -> f32 {
-                selection_paragraph.min_width().round()
-            };
-            let pad_width = padding.x().mul_add(2.0, 16.0);
-
-            let selections_width = selections
-                .iter()
-                .zip(state.selections.iter_mut())
-                .map(|(label, selection)| measure(label.as_ref(), selection.raw()))
-                .fold(0.0, |next, current| current.max(next));
+            let list_width =
+                super::menu::list_width(widest_label(selections, text_size.unwrap_or(14.0)));
 
             let icons: Cow<'static, [Handle]> = Cow::Owned(icons.to_vec());
             let selections: Cow<'static, [S]> = Cow::Owned(selections.to_vec());
@@ -653,13 +652,14 @@ pub fn update<
                 id,
                 input_zone: None,
                 positioner: SctkPositioner {
-                    size: Some((selections_width as u32 + gap as u32 + pad_width as u32 + icon_width as u32, 10)),
+                    size: Some((list_width as u32, 10)),
                     anchor_rect,
                     // TODO: left or right alignment based on direction?
                     anchor: cctk::wayland_protocols::xdg::shell::client::xdg_positioner::Anchor::BottomLeft,
                     gravity: cctk::wayland_protocols::xdg::shell::client::xdg_positioner::Gravity::BottomRight,
                     reactive: true,
-                    offset: ((-padding.left - translation.x) as i32, -translation.y as i32),
+                    // WMDE: the frame of the list starts under the left edge of the field.
+                    offset: (-translation.x as i32, -translation.y as i32),
                     constraint_adjustment: 9,
                     ..Default::default()
                 },
@@ -690,7 +690,7 @@ pub fn update<
                                 &state,
                                 gap,
                                 padding,
-                                text_size.unwrap_or(14.0),
+                                text_size,
                                 selections.clone(),
                                 icons.clone(),
                                 selected_option,
@@ -718,7 +718,7 @@ pub fn update<
                                 &state,
                                 gap,
                                 padding,
-                                text_size.unwrap_or(14.0),
+                                text_size,
                                 selections.clone(),
                                 icons.clone(),
                                 selected_option,
@@ -830,6 +830,30 @@ fn close_window_popup(window_id: Option<window::Id>, popup: window::Id) {
     let _ = (window_id, popup);
 }
 
+/// WMDE: width of the widest label at the size the list draws it. The field measures its
+/// labels at its own size, which is not the size of the list rows.
+fn widest_label<S: AsRef<str>>(labels: &[S], size: f32) -> f32 {
+    labels
+        .iter()
+        .map(|label| {
+            crate::Plain::new(Text {
+                content: label.as_ref().to_string(),
+                bounds: Size::INFINITE,
+                size: iced::Pixels(size),
+                line_height: text::LineHeight::default(),
+                font: crate::font::default(),
+                align_x: text::Alignment::Left,
+                align_y: alignment::Vertical::Top,
+                shaping: text::Shaping::Advanced,
+                wrapping: text::Wrapping::default(),
+                ellipsize: text::Ellipsize::default(),
+            })
+            .min_width()
+            .ceil()
+        })
+        .fold(0.0, f32::max)
+}
+
 /// Returns the current [`mouse::Interaction`] of a [`Dropdown`].
 #[must_use]
 pub fn mouse_interaction(layout: Layout<'_>, cursor: mouse::Cursor) -> mouse::Interaction {
@@ -852,9 +876,9 @@ pub fn menu_widget<
 >(
     bounds: Rectangle,
     state: &State,
-    gap: f32,
-    padding: Padding,
-    text_size: f32,
+    _gap: f32,
+    _padding: Padding,
+    text_size: Option<f32>,
     selections: Cow<'static, [S]>,
     icons: Cow<'static, [icon::Handle]>,
     selected_option: Option<usize>,
@@ -864,18 +888,7 @@ pub fn menu_widget<
 where
     [S]: std::borrow::ToOwned,
 {
-    let icon_width = if icons.is_empty() { 0.0 } else { 24.0 };
-    let measure = |_label: &str, selection_paragraph: &crate::Paragraph| -> f32 {
-        selection_paragraph.min_width().round()
-    };
-    let selections_width = selections
-        .iter()
-        .zip(state.selections.iter())
-        .map(|(label, selection)| measure(label.as_ref(), selection.raw()))
-        .fold(0.0, |next, current| current.max(next));
-    let pad_width = padding.x().mul_add(2.0, 16.0);
-
-    let width = selections_width + gap + pad_width + icon_width;
+    let width = super::menu::list_width(widest_label(&selections, text_size.unwrap_or(14.0)));
     let is_open = state.is_open.clone();
     let menu: Menu<'static, S, Message> = Menu::new(
         state.menu.clone(),
@@ -891,9 +904,12 @@ where
         None,
         close_on_selected,
     )
-    .width(width)
-    .padding(padding)
-    .text_size(text_size);
+    .width(width);
+    // WMDE: without a size of its own the list takes the interface text size, as menu items do.
+    let menu = match text_size {
+        Some(size) => menu.text_size(size),
+        None => menu,
+    };
 
     crate::widget::autosize::autosize(
         menu.popup(iced::Point::new(0., 0.), bounds.height),
@@ -912,8 +928,8 @@ pub fn overlay<'a, S: AsRef<str> + Send + Sync + Clone + 'static, Message: std::
     layout: Layout<'_>,
     _renderer: &crate::Renderer,
     state: &'a mut State,
-    gap: f32,
-    padding: Padding,
+    _gap: f32,
+    _padding: Padding,
     text_size: f32,
     _text_line_height: text::LineHeight,
     _font: Option<crate::font::Font>,
@@ -944,29 +960,11 @@ where
             None,
             close_on_selected,
         )
-        .width({
-            let measure = |_label: &str, selection_paragraph: &crate::Paragraph| -> f32 {
-                selection_paragraph.min_width().round()
-            };
-
-            let pad_width = padding.x().mul_add(2.0, 16.0);
-
-            let icon_width = if icons.is_empty() { 0.0 } else { 24.0 };
-
-            selections
-                .iter()
-                .zip(state.selections.iter_mut())
-                .map(|(label, selection)| measure(label.as_ref(), selection.raw()))
-                .fold(0.0, |next, current| current.max(next))
-                + gap
-                + pad_width
-                + icon_width
-        })
-        .padding(padding)
+        .width(super::menu::list_width(widest_label(selections, text_size)))
         .text_size(text_size);
 
+        // WMDE: the frame of the list starts under the left edge of the field.
         let mut position = layout.position();
-        position.x -= padding.left;
         position.x += translation.x;
         position.y += translation.y;
         Some(menu.overlay(position, bounds.height))
