@@ -18,7 +18,7 @@ use iced_core::{
     Border, Clipboard, Element, Length, Padding, Pixels, Point, Rectangle, Renderer, Shadow, Shell,
     Size, Vector, Widget, alignment, mouse, overlay, renderer, svg, touch,
 };
-use iced_widget::scrollable::Scrollable;
+use iced_widget::scrollable::{Direction, Scrollable, Scrollbar};
 
 // WMDE: the list of a dropdown is drawn like a menu (the menu standard of the stack): a 1 px
 // frame, rows of `ITEM_HEIGHT` from frame to frame, the check mark of the chosen option in the
@@ -29,6 +29,30 @@ pub(crate) const BORDER: f32 = 1.0;
 
 /// Distance from a row's leading edge to its label: item padding, icon column and gap.
 pub(crate) const LABEL_INSET: f32 = ITEM_PADDING as f32 + ICON_SIZE as f32 + ICON_GAP;
+
+/// Width of the scrollbar of a list too long for the room it has. It gets a strip of its own,
+/// added to the list's width, so it never covers the labels.
+pub(crate) const SCROLLBAR_WIDTH: f32 = 10.0;
+
+/// The scrollbar of a list: embedded, it takes room only while the list scrolls.
+pub(crate) fn list_scrollbar() -> Direction {
+    Direction::Vertical(
+        Scrollbar::new()
+            .width(SCROLLBAR_WIDTH)
+            .scroller_width(SCROLLBAR_WIDTH)
+            .spacing(0),
+    )
+}
+
+/// Width of a list of `width` laid out in `max_height` with `content_height` of rows and frame:
+/// a list that has to scroll is wider by its scrollbar.
+pub(crate) fn scrolled_width(width: f32, content_height: f32, max_height: f32) -> f32 {
+    if content_height > max_height {
+        width + SCROLLBAR_WIDTH
+    } else {
+        width
+    }
+}
 
 /// Width of a list whose widest label is `label_width`.
 pub(crate) fn list_width(label_width: f32) -> f32 {
@@ -180,6 +204,8 @@ struct Overlay<'a, Message> {
     state: RcWrapper<Tree>,
     container: Container<'a, Message, crate::Theme, crate::Renderer>,
     width: f32,
+    /// Height of all rows and the frame, unscrolled.
+    content_height: f32,
     target_height: f32,
     style: (),
     position: Point,
@@ -210,17 +236,21 @@ impl<'a, Message: Clone + 'a> Overlay<'a, Message> {
             close_on_selected,
         } = menu;
 
-        let mut container = Container::new(Scrollable::new(List {
-            options,
-            icons,
-            hovered_option,
-            selected_option,
-            on_selected,
-            close_on_selected,
-            on_option_hovered,
-            text_size,
-            text_line_height,
-        }))
+        let content_height = ITEM_HEIGHT.mul_add(options.len() as f32, 2.0 * BORDER);
+        let mut container = Container::new(
+            Scrollable::new(List {
+                options,
+                icons,
+                hovered_option,
+                selected_option,
+                on_selected,
+                close_on_selected,
+                on_option_hovered,
+                text_size,
+                text_line_height,
+            })
+            .direction(list_scrollbar()),
+        )
         .padding(BORDER)
         .class(crate::style::Container::Dropdown);
 
@@ -232,6 +262,7 @@ impl<'a, Message: Clone + 'a> Overlay<'a, Message> {
             state: state.tree,
             container,
             width,
+            content_height,
             target_height,
             style,
             position,
@@ -241,19 +272,17 @@ impl<'a, Message: Clone + 'a> Overlay<'a, Message> {
     fn _layout(&mut self, renderer: &crate::Renderer, bounds: Size) -> layout::Node {
         let space_below = bounds.height - (self.position.y + self.target_height);
         let space_above = self.position.y;
+        let max_height = if space_below > space_above {
+            space_below
+        } else {
+            space_above
+        };
 
         let limits = layout::Limits::new(
             Size::ZERO,
-            Size::new(
-                bounds.width - self.position.x,
-                if space_below > space_above {
-                    space_below
-                } else {
-                    space_above
-                },
-            ),
+            Size::new(bounds.width - self.position.x, max_height),
         )
-        .width(self.width);
+        .width(scrolled_width(self.width, self.content_height, max_height));
 
         let node = self
             .state
@@ -383,7 +412,11 @@ impl<'a, Message: Clone + 'a> crate::widget::Widget<Message, crate::Theme, crate
         renderer: &crate::Renderer,
         limits: &iced::Limits,
     ) -> layout::Node {
-        let limits = limits.width(self.width);
+        let limits = limits.width(scrolled_width(
+            self.width,
+            self.content_height,
+            limits.max().height,
+        ));
 
         self.state
             .with_data_mut(|tree| self.container.layout(tree, renderer, &limits))

@@ -2,7 +2,9 @@ use super::Model;
 pub use crate::widget::dropdown::menu::{Appearance, StyleSheet};
 
 use crate::widget::Container;
-use crate::widget::dropdown::menu::{BORDER, LABEL_INSET, icon_slot};
+use crate::widget::dropdown::menu::{
+    BORDER, LABEL_INSET, icon_slot, list_scrollbar, scrolled_width,
+};
 use crate::widget::menu::{DIVIDER_HEIGHT, ITEM_HEIGHT};
 use iced_core::event::Event;
 use iced_core::layout::{self, Layout};
@@ -131,6 +133,8 @@ struct Overlay<'a, Message> {
     state: &'a mut Tree,
     container: Container<'a, Message, crate::Theme, crate::Renderer>,
     width: f32,
+    /// Height of all rows, dividers and the frame, unscrolled.
+    content_height: f32,
     target_height: f32,
     style: (),
     position: Point,
@@ -156,16 +160,20 @@ impl<'a, Message: 'a> Overlay<'a, Message> {
             style,
         } = menu;
 
+        let content_height = options.element_heights().sum::<f32>() + 2.0 * BORDER;
         // WMDE: rows run from frame to frame, as in a menu.
-        let mut container = Container::new(Scrollable::new(InnerList {
-            options,
-            hovered_option,
-            selected_option,
-            on_selected,
-            on_option_hovered,
-            text_size,
-            text_line_height,
-        }))
+        let mut container = Container::new(
+            Scrollable::new(InnerList {
+                options,
+                hovered_option,
+                selected_option,
+                on_selected,
+                on_option_hovered,
+                text_size,
+                text_line_height,
+            })
+            .direction(list_scrollbar()),
+        )
         .padding(BORDER)
         .class(crate::style::Container::Dropdown);
 
@@ -175,6 +183,7 @@ impl<'a, Message: 'a> Overlay<'a, Message> {
             state: &mut state.tree,
             container,
             width,
+            content_height,
             target_height,
             style,
             position,
@@ -192,18 +201,13 @@ impl<Message> iced_core::Overlay<Message, crate::Theme, crate::Renderer> for Ove
         // not what decides that: it is laid out against the whole window and slides left when
         // it would otherwise run off the edge. Clipping it to what is left to the right made a
         // field the width of its own label wrap every entry longer than that label.
-        let limits = layout::Limits::new(
-            Size::ZERO,
-            Size::new(
-                bounds.width,
-                if space_below > space_above {
-                    space_below
-                } else {
-                    space_above
-                },
-            ),
-        )
-        .width(self.width);
+        let max_height = if space_below > space_above {
+            space_below
+        } else {
+            space_above
+        };
+        let limits = layout::Limits::new(Size::ZERO, Size::new(bounds.width, max_height))
+            .width(scrolled_width(self.width, self.content_height, max_height));
 
         let node = self.container.layout(self.state, renderer, &limits);
 
