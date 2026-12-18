@@ -88,7 +88,9 @@ impl<'a, S: AsRef<str>, Message: 'a, Item: Clone + PartialEq + 'static>
             self.width,
             self.gap,
             self.padding,
-            self.text_size.unwrap_or(14.0),
+            // WMDE: measure the label at the size it is drawn with.
+            self.text_size
+                .unwrap_or_else(|| text::Renderer::default_size(renderer).0),
             self.text_line_height,
             self.font,
             self.selections.selected.as_ref().and_then(|id| {
