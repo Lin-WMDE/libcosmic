@@ -607,10 +607,11 @@ impl iced_container::Catalog for Theme {
                 icon_color: None,
                 text_color: None,
                 background: Some(iced::Background::Color(cosmic.bg_component_color().into())),
+                // WMDE: the frame of a dropdown list is the frame of a menu.
                 border: Border {
                     color: cosmic.bg_component_divider().into(),
                     width: 1.0,
-                    radius: cosmic.corner_radii.radius_s.into(),
+                    radius: crate::widget::menu::RADIUS.into(),
                 },
                 shadow: Shadow::default(),
                 snap: true,

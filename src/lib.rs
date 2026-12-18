@@ -193,6 +193,5 @@ pub use theme::{Theme, style};
 
 pub mod widget;
 type Plain = iced_core::text::paragraph::Plain<<Renderer as iced_core::text::Renderer>::Paragraph>;
-type Paragraph = <Renderer as iced_core::text::Renderer>::Paragraph;
 pub type Renderer = iced::Renderer;
 pub type Element<'a, Message> = iced::Element<'a, Message, crate::Theme, Renderer>;

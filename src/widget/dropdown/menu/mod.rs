@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 pub use appearance::{Appearance, StyleSheet};
 
+use crate::widget::menu::{ICON_GAP, ICON_SIZE, ITEM_HEIGHT, ITEM_PADDING};
 use crate::widget::{Container, RcWrapper, icon};
 use iced_core::event::Event;
 use iced_core::layout::{self, Layout};
@@ -18,6 +19,32 @@ use iced_core::{
     Size, Vector, Widget, alignment, mouse, overlay, renderer, svg, touch,
 };
 use iced_widget::scrollable::Scrollable;
+
+// WMDE: the list of a dropdown is drawn like a menu (the menu standard of the stack): a 1 px
+// frame, rows of `ITEM_HEIGHT` from frame to frame, the check mark of the chosen option in the
+// leading icon column and the label after it.
+
+/// Width of the frame around the list.
+pub(crate) const BORDER: f32 = 1.0;
+
+/// Distance from a row's leading edge to its label: item padding, icon column and gap.
+pub(crate) const LABEL_INSET: f32 = ITEM_PADDING as f32 + ICON_SIZE as f32 + ICON_GAP;
+
+/// Width of a list whose widest label is `label_width`.
+pub(crate) fn list_width(label_width: f32) -> f32 {
+    (label_width + LABEL_INSET + f32::from(ITEM_PADDING) + 2.0 * BORDER).ceil()
+}
+
+/// Bounds of the leading icon column of a row.
+pub(crate) fn icon_slot(row: Rectangle) -> Rectangle {
+    let size = f32::from(ICON_SIZE);
+    Rectangle {
+        x: row.x + f32::from(ITEM_PADDING),
+        y: (row.center_y() - size / 2.0).round(),
+        width: size,
+        height: size,
+    }
+}
 
 /// A list of selectable options.
 #[must_use]
@@ -81,6 +108,8 @@ where
     }
 
     /// Sets the [`Padding`] of the [`Menu`].
+    ///
+    /// WMDE: kept for compatibility and ignored: rows use the menu metrics.
     pub fn padding<P: Into<Padding>>(mut self, padding: P) -> Self {
         self.padding = padding.into();
         self
@@ -174,28 +203,25 @@ impl<'a, Message: Clone + 'a> Overlay<'a, Message> {
             on_selected,
             on_option_hovered,
             width,
-            padding,
+            padding: _,
             text_size,
             text_line_height,
             style,
             close_on_selected,
         } = menu;
 
-        let mut container = Container::new(Scrollable::new(
-            Container::new(List {
-                options,
-                icons,
-                hovered_option,
-                selected_option,
-                on_selected,
-                close_on_selected,
-                on_option_hovered,
-                text_size,
-                text_line_height,
-                padding,
-            })
-            .padding(padding),
-        ))
+        let mut container = Container::new(Scrollable::new(List {
+            options,
+            icons,
+            hovered_option,
+            selected_option,
+            on_selected,
+            close_on_selected,
+            on_option_hovered,
+            text_size,
+            text_line_height,
+        }))
+        .padding(BORDER)
         .class(crate::style::Container::Dropdown);
 
         state
@@ -419,7 +445,6 @@ where
     on_selected: Box<dyn FnMut(usize) -> Message + 'a>,
     close_on_selected: Option<Message>,
     on_option_hovered: Option<&'a dyn Fn(usize) -> Message>,
-    padding: Padding,
     text_size: Option<f32>,
     text_line_height: text::LineHeight,
 }
@@ -436,28 +461,13 @@ where
     fn layout(
         &mut self,
         _tree: &mut Tree,
-        renderer: &crate::Renderer,
+        _renderer: &crate::Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        use std::f32;
-
         let limits = limits.width(Length::Fill).height(Length::Shrink);
-        let text_size = self
-            .text_size
-            .unwrap_or_else(|| text::Renderer::default_size(renderer).0);
+        let intrinsic = Size::new(0.0, ITEM_HEIGHT * self.options.len() as f32);
 
-        let text_line_height = self.text_line_height.to_absolute(Pixels(text_size));
-
-        let size = {
-            let intrinsic = Size::new(
-                0.0,
-                (f32::from(text_line_height) + self.padding.y()) * self.options.len() as f32,
-            );
-
-            limits.resolve(Length::Fill, Length::Shrink, intrinsic)
-        };
-
-        layout::Node::new(size)
+        layout::Node::new(limits.resolve(Length::Fill, Length::Shrink, intrinsic))
     }
 
     fn update(
@@ -466,7 +476,7 @@ where
         event: &Event,
         layout: Layout<'_>,
         cursor: mouse::Cursor,
-        renderer: &crate::Renderer,
+        _renderer: &crate::Renderer,
         _clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
@@ -486,15 +496,7 @@ where
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
                 if let Some(cursor_position) = cursor.position_in(layout.bounds()) {
-                    let text_size = self
-                        .text_size
-                        .unwrap_or_else(|| text::Renderer::default_size(renderer).0);
-
-                    let option_height =
-                        f32::from(self.text_line_height.to_absolute(Pixels(text_size)))
-                            + self.padding.y();
-
-                    let new_hovered_option = (cursor_position.y / option_height) as usize;
+                    let new_hovered_option = (cursor_position.y / ITEM_HEIGHT) as usize;
                     let mut hovered_guard = self.hovered_option.lock().unwrap();
 
                     if *hovered_guard != Some(new_hovered_option) {
@@ -525,16 +527,9 @@ where
             }
             Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(cursor_position) = cursor.position_in(layout.bounds()) {
-                    let text_size = self
-                        .text_size
-                        .unwrap_or_else(|| text::Renderer::default_size(renderer).0);
-
-                    let option_height =
-                        f32::from(self.text_line_height.to_absolute(Pixels(text_size)))
-                            + self.padding.y();
                     let mut hovered_guard = self.hovered_option.lock().unwrap();
 
-                    *hovered_guard = Some((cursor_position.y / option_height) as usize);
+                    *hovered_guard = Some((cursor_position.y / ITEM_HEIGHT) as usize);
 
                     if let Some(index) = *hovered_guard {
                         shell.publish((self.on_selected)(index));
@@ -582,122 +577,71 @@ where
         let text_size = self
             .text_size
             .unwrap_or_else(|| text::Renderer::default_size(renderer).0);
-        let option_height =
-            f32::from(self.text_line_height.to_absolute(Pixels(text_size))) + self.padding.y();
 
         let offset = viewport.y - bounds.y;
-        let start = (offset / option_height) as usize;
-        let end = ((offset + viewport.height) / option_height).ceil() as usize;
+        let start = (offset / ITEM_HEIGHT).max(0.0) as usize;
+        let end =
+            (((offset + viewport.height) / ITEM_HEIGHT).ceil() as usize).min(self.options.len());
 
-        let visible_options = &self.options[start..end.min(self.options.len())];
+        let hovered = *self.hovered_option.lock().unwrap();
 
-        for (i, option) in visible_options.iter().enumerate() {
-            let i = start + i;
-
-            let bounds = Rectangle {
+        for (i, option) in self.options.iter().enumerate().take(end).skip(start) {
+            let row = Rectangle {
                 x: bounds.x,
-                y: option_height.mul_add(i as f32, bounds.y),
+                y: ITEM_HEIGHT.mul_add(i as f32, bounds.y),
                 width: bounds.width,
-                height: option_height,
+                height: ITEM_HEIGHT,
             };
 
-            let hovered_guard = self.hovered_option.lock().unwrap();
-
-            let (color, font) = if self.selected_option == Some(i) {
-                let item_x = bounds.x + appearance.border_width;
-                let item_width = appearance.border_width.mul_add(-2.0, bounds.width);
-
+            // Hover fills the whole row, square, as a menu item does; the chosen option has no
+            // fill of its own.
+            let color = if hovered == Some(i) {
                 renderer.fill_quad(
                     renderer::Quad {
-                        bounds: Rectangle {
-                            x: item_x,
-                            width: item_width,
-                            ..bounds
-                        },
-                        border: Border {
-                            radius: appearance.border_radius,
-                            ..Default::default()
-                        },
-                        shadow: Shadow::default(),
-                        snap: true,
-                    },
-                    appearance.selected_background,
-                );
-
-                let svg_handle =
-                    iced_core::Svg::new(crate::widget::common::object_select().clone())
-                        .color(appearance.selected_text_color)
-                        .border_radius(appearance.border_radius);
-
-                let bounds = Rectangle {
-                    x: item_x + item_width - 16.0 - 8.0,
-                    y: bounds.y + (bounds.height / 2.0 - 8.0),
-                    width: 16.0,
-                    height: 16.0,
-                };
-                svg::Renderer::draw_svg(renderer, svg_handle, bounds, bounds);
-
-                (appearance.selected_text_color, crate::font::semibold())
-            } else if *hovered_guard == Some(i) {
-                let item_x = bounds.x + appearance.border_width;
-                let item_width = appearance.border_width.mul_add(-2.0, bounds.width);
-
-                renderer.fill_quad(
-                    renderer::Quad {
-                        bounds: Rectangle {
-                            x: item_x,
-                            width: item_width,
-                            ..bounds
-                        },
-                        border: Border {
-                            radius: appearance.border_radius,
-                            ..Default::default()
-                        },
+                        bounds: row,
+                        border: Border::default(),
                         shadow: Shadow::default(),
                         snap: true,
                     },
                     appearance.hovered_background,
                 );
-
-                (appearance.hovered_text_color, crate::font::default())
+                appearance.hovered_text_color
             } else {
-                (appearance.text_color, crate::font::default())
+                appearance.text_color
             };
 
-            let mut bounds = Rectangle {
-                x: bounds.x + self.padding.left,
-                y: bounds.center_y(),
-                width: f32::INFINITY,
-                ..bounds
-            };
-
-            if let Some(handle) = self.icons.get(i) {
-                let icon_bounds = Rectangle {
-                    x: bounds.x,
-                    y: bounds.y + 8.0 - (bounds.height / 2.0),
-                    width: 20.0,
-                    height: 20.0,
-                };
-
-                bounds.x += 24.0;
-                icon::draw(renderer, handle, icon_bounds);
+            // The check mark takes the icon's place.
+            let slot = icon_slot(row);
+            if self.selected_option == Some(i) {
+                let check = iced_core::Svg::new(crate::widget::common::object_select().clone())
+                    .color(appearance.selected_text_color);
+                svg::Renderer::draw_svg(renderer, check, slot, slot);
+            } else if let Some(handle) = self.icons.get(i) {
+                icon::draw(renderer, handle, slot);
             }
+
+            let label = Rectangle {
+                x: row.x + LABEL_INSET,
+                y: row.center_y(),
+                width: f32::INFINITY,
+                height: row.height,
+            };
 
             text::Renderer::fill_text(
                 renderer,
                 Text {
                     content: option.as_ref().to_string(),
-                    bounds: bounds.size(),
+                    bounds: label.size(),
                     size: Pixels(text_size),
                     line_height: self.text_line_height,
-                    font,
+                    font: crate::font::default(),
                     align_x: text::Alignment::Left,
                     align_y: alignment::Vertical::Center,
                     shaping: text::Shaping::Advanced,
                     wrapping: text::Wrapping::default(),
                     ellipsize: text::Ellipsize::default(),
                 },
-                bounds.position(),
+                label.position(),
                 color,
                 *viewport,
             );

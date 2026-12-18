@@ -2,13 +2,15 @@ use super::Model;
 pub use crate::widget::dropdown::menu::{Appearance, StyleSheet};
 
 use crate::widget::Container;
+use crate::widget::dropdown::menu::{BORDER, LABEL_INSET, icon_slot};
+use crate::widget::menu::{DIVIDER_HEIGHT, ITEM_HEIGHT};
 use iced_core::event::Event;
 use iced_core::layout::{self, Layout};
 use iced_core::text::{self, Text};
 use iced_core::widget::Tree;
 use iced_core::{
-    Border, Clipboard, Element, Length, Padding, Pixels, Point, Rectangle, Renderer, Shadow, Shell,
-    Size, Vector, Widget, alignment, mouse, overlay, renderer, svg, touch,
+    Border, Clipboard, Color, Element, Length, Padding, Pixels, Point, Rectangle, Renderer, Shadow,
+    Shell, Size, Vector, Widget, alignment, mouse, overlay, renderer, svg, touch,
 };
 use iced_widget::scrollable::Scrollable;
 
@@ -68,6 +70,8 @@ where
     }
 
     /// Sets the [`Padding`] of the [`Menu`].
+    ///
+    /// WMDE: kept for compatibility and ignored: rows use the menu metrics.
     pub fn padding<P: Into<Padding>>(mut self, padding: P) -> Self {
         self.padding = padding.into();
         self
@@ -146,25 +150,23 @@ impl<'a, Message: 'a> Overlay<'a, Message> {
             on_selected,
             on_option_hovered,
             width,
-            padding,
+            padding: _,
             text_size,
             text_line_height,
             style,
         } = menu;
 
-        let mut container = Container::new(Scrollable::new(
-            Container::new(InnerList {
-                options,
-                hovered_option,
-                selected_option,
-                on_selected,
-                on_option_hovered,
-                padding,
-                text_size,
-                text_line_height,
-            })
-            .padding(padding),
-        ))
+        // WMDE: rows run from frame to frame, as in a menu.
+        let mut container = Container::new(Scrollable::new(InnerList {
+            options,
+            hovered_option,
+            selected_option,
+            on_selected,
+            on_option_hovered,
+            text_size,
+            text_line_height,
+        }))
+        .padding(BORDER)
         .class(crate::style::Container::Dropdown);
 
         state.tree.diff(&mut container as &mut dyn Widget<_, _, _>);
@@ -278,7 +280,6 @@ struct InnerList<'a, S, Item, Message> {
     selected_option: Option<&'a Item>,
     on_selected: Box<dyn FnMut(Item) -> Message + 'a>,
     on_option_hovered: Option<&'a dyn Fn(Item) -> Message>,
-    padding: Padding,
     text_size: Option<f32>,
     text_line_height: text::LineHeight,
 }
@@ -296,43 +297,13 @@ where
     fn layout(
         &mut self,
         _tree: &mut Tree,
-        renderer: &crate::Renderer,
+        _renderer: &crate::Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        use std::f32;
-
         let limits = limits.width(Length::Fill).height(Length::Shrink);
-        let text_size = self
-            .text_size
-            .unwrap_or_else(|| text::Renderer::default_size(renderer).0);
+        let intrinsic = Size::new(0.0, self.options.element_heights().sum());
 
-        let text_line_height = self.text_line_height.to_absolute(Pixels(text_size));
-
-        let lists = self.options.lists.len();
-        let (descriptions, options) = self.options.lists.iter().fold((0, 0), |acc, l| {
-            (
-                acc.0 + i32::from(l.description.is_some()),
-                acc.1 + l.options.len(),
-            )
-        });
-
-        let vertical_padding = self.padding.y();
-        let text_line_height = f32::from(text_line_height);
-
-        let size = {
-            #[allow(clippy::cast_precision_loss)]
-            let intrinsic = Size::new(0.0, {
-                let text = vertical_padding + text_line_height;
-                let separators = ((vertical_padding / 2.0) + 1.0) * (lists - 1) as f32;
-                let descriptions = (text + 4.0) * descriptions as f32;
-                let options = text * options as f32;
-                separators + descriptions + options
-            });
-
-            limits.resolve(Length::Fill, Length::Shrink, intrinsic)
-        };
-
-        layout::Node::new(size)
+        layout::Node::new(limits.resolve(Length::Fill, Length::Shrink, intrinsic))
     }
 
     fn update(
@@ -341,7 +312,7 @@ where
         event: &Event,
         layout: Layout<'_>,
         cursor: mouse::Cursor,
-        renderer: &crate::Renderer,
+        _renderer: &crate::Renderer,
         _clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
@@ -359,16 +330,7 @@ where
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
                 if let Some(cursor_position) = cursor.position_in(bounds) {
-                    let text_size = self
-                        .text_size
-                        .unwrap_or_else(|| text::Renderer::default_size(renderer).0);
-
-                    let text_line_height =
-                        f32::from(self.text_line_height.to_absolute(Pixels(text_size)));
-
-                    let heights = self
-                        .options
-                        .element_heights(self.padding.y(), text_line_height);
+                    let heights = self.options.element_heights();
 
                     let mut current_offset = 0.0;
 
@@ -414,16 +376,7 @@ where
             }
             Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(cursor_position) = cursor.position_in(bounds) {
-                    let text_size = self
-                        .text_size
-                        .unwrap_or_else(|| text::Renderer::default_size(renderer).0);
-
-                    let text_line_height =
-                        f32::from(self.text_line_height.to_absolute(Pixels(text_size)));
-
-                    let heights = self
-                        .options
-                        .element_heights(self.padding.y(), text_line_height);
+                    let heights = self.options.element_heights();
 
                     let mut current_offset = 0.0;
 
@@ -486,9 +439,9 @@ where
         _state: &Tree,
         renderer: &mut crate::Renderer,
         theme: &crate::Theme,
-        style: &renderer::Style,
+        _style: &renderer::Style,
         layout: Layout<'_>,
-        cursor: mouse::Cursor,
+        _cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
         let appearance = theme.appearance(&());
@@ -499,169 +452,103 @@ where
             .unwrap_or_else(|| text::Renderer::default_size(renderer).0);
 
         let offset = viewport.y - bounds.y;
+        let visible_options = self.options.visible_options(offset, viewport.height);
 
-        let text_line_height = f32::from(self.text_line_height.to_absolute(Pixels(text_size)));
+        let label =
+            |renderer: &mut crate::Renderer, content: &str, row: Rectangle, color: Color| {
+                let bounds = Rectangle {
+                    x: row.x + LABEL_INSET,
+                    y: row.center_y(),
+                    width: f32::INFINITY,
+                    height: row.height,
+                };
+                text::Renderer::fill_text(
+                    renderer,
+                    Text {
+                        content: content.to_string(),
+                        bounds: bounds.size(),
+                        size: iced::Pixels(text_size),
+                        line_height: self.text_line_height,
+                        font: crate::font::default(),
+                        align_x: text::Alignment::Left,
+                        align_y: alignment::Vertical::Center,
+                        shaping: text::Shaping::Advanced,
+                        wrapping: text::Wrapping::default(),
+                        ellipsize: text::Ellipsize::default(),
+                    },
+                    bounds.position(),
+                    color,
+                    *viewport,
+                );
+            };
 
-        let visible_options = self.options.visible_options(
-            self.padding.y(),
-            text_line_height,
-            offset,
-            viewport.height,
-        );
-
-        let mut current_offset = 0.0;
-
-        for (elem, elem_height) in visible_options {
-            let mut bounds = Rectangle {
+        for (elem, elem_height, elem_offset) in visible_options {
+            let row = Rectangle {
                 x: bounds.x,
-                y: bounds.y + current_offset,
+                y: bounds.y + elem_offset,
                 width: bounds.width,
                 height: elem_height,
             };
 
-            current_offset += elem_height;
-
             match elem {
                 OptionElement::Option((option, item)) => {
-                    let (color, font) = if self.selected_option.as_ref() == Some(&item) {
-                        let item_x = bounds.x + appearance.border_width;
-                        let item_width = appearance.border_width.mul_add(-2.0, bounds.width);
-
-                        bounds = Rectangle {
-                            x: item_x,
-                            width: item_width,
-                            ..bounds
-                        };
-
+                    // WMDE: a menu item: square hover from frame to frame, no fill of the
+                    // chosen option, its check mark in the icon column.
+                    let color = if self.hovered_option.as_ref() == Some(item) {
                         renderer.fill_quad(
                             renderer::Quad {
-                                bounds,
-                                border: Border {
-                                    radius: appearance.border_radius,
-                                    ..Default::default()
-                                },
-                                shadow: Shadow::default(),
-                                snap: true,
-                            },
-                            appearance.selected_background,
-                        );
-
-                        let svg_bounds = Rectangle {
-                            x: item_x + item_width - 16.0 - 8.0,
-                            y: bounds.y + (bounds.height / 2.0 - 8.0),
-                            width: 16.0,
-                            height: 16.0,
-                        };
-
-                        let svg_handle =
-                            svg::Svg::new(crate::widget::common::object_select().clone())
-                                .color(appearance.selected_text_color)
-                                .border_radius(appearance.border_radius);
-                        svg::Renderer::draw_svg(renderer, svg_handle, svg_bounds, svg_bounds);
-
-                        (appearance.selected_text_color, crate::font::semibold())
-                    } else if self.hovered_option.as_ref() == Some(item) {
-                        let item_x = bounds.x + appearance.border_width;
-                        let item_width = appearance.border_width.mul_add(-2.0, bounds.width);
-
-                        bounds = Rectangle {
-                            x: item_x,
-                            width: item_width,
-                            ..bounds
-                        };
-
-                        renderer.fill_quad(
-                            renderer::Quad {
-                                bounds,
-                                border: Border {
-                                    radius: appearance.border_radius,
-                                    ..Default::default()
-                                },
+                                bounds: row,
+                                border: Border::default(),
                                 shadow: Shadow::default(),
                                 snap: true,
                             },
                             appearance.hovered_background,
                         );
-
-                        (appearance.hovered_text_color, crate::font::default())
+                        appearance.hovered_text_color
                     } else {
-                        (appearance.text_color, crate::font::default())
+                        appearance.text_color
                     };
 
-                    let bounds = Rectangle {
-                        x: bounds.x + self.padding.left,
-                        // TODO: Figure out why it's offset by 8 pixels
-                        y: bounds.y + self.padding.top + 8.0,
-                        width: bounds.width,
-                        height: elem_height,
-                    };
-                    text::Renderer::fill_text(
-                        renderer,
-                        Text {
-                            content: option.as_ref().to_string(),
-                            bounds: bounds.size(),
-                            size: iced::Pixels(text_size),
-                            line_height: self.text_line_height,
-                            font,
-                            align_x: text::Alignment::Left,
-                            align_y: alignment::Vertical::Center,
-                            shaping: text::Shaping::Advanced,
-                            wrapping: text::Wrapping::default(),
-                            ellipsize: text::Ellipsize::default(),
-                        },
-                        bounds.position(),
-                        color,
-                        *viewport,
-                    );
+                    if self.selected_option == Some(item) {
+                        let slot = icon_slot(row);
+                        let check = svg::Svg::new(crate::widget::common::object_select().clone())
+                            .color(appearance.selected_text_color);
+                        svg::Renderer::draw_svg(renderer, check, slot, slot);
+                    }
+
+                    label(renderer, option.as_ref(), row, color);
                 }
 
+                // WMDE: the menu divider: 3 + a 1 px line + 3, the full inner width.
                 OptionElement::Separator => {
-                    let divider = crate::widget::divider::horizontal::light().height(1.0);
-
-                    let layout_node = layout::Node::new(Size {
-                        width: bounds.width,
-                        height: 1.0,
-                    })
-                    .move_to(Point {
-                        x: bounds.x,
-                        y: bounds.y + (self.padding.y() / 2.0) - 4.0,
-                    });
-
-                    Widget::<Message, crate::Theme, crate::Renderer>::draw(
-                        crate::Element::<Message>::from(divider).as_widget(),
-                        &Tree::empty(),
-                        renderer,
-                        theme,
-                        style,
-                        Layout::new(&layout_node),
-                        cursor,
-                        viewport,
+                    renderer.fill_quad(
+                        renderer::Quad {
+                            bounds: Rectangle {
+                                y: row.y + ((DIVIDER_HEIGHT - 1.0) / 2.0).floor(),
+                                height: 1.0,
+                                ..row
+                            },
+                            border: Border::default(),
+                            shadow: Shadow::default(),
+                            snap: true,
+                        },
+                        Color::from(
+                            theme
+                                .cosmic()
+                                .background(theme.transparent)
+                                .component
+                                .divider,
+                        ),
                     );
                 }
 
+                // WMDE: a group header sits in the label column, dimmed like an inactive item.
                 OptionElement::Description(description) => {
-                    let bounds = Rectangle {
-                        x: bounds.center_x(),
-                        y: bounds.center_y(),
-                        ..bounds
-                    };
-                    text::Renderer::fill_text(
+                    label(
                         renderer,
-                        Text {
-                            content: description.as_ref().to_string(),
-                            bounds: bounds.size(),
-                            size: iced::Pixels(text_size),
-                            line_height: text::LineHeight::Absolute(Pixels(text_line_height + 4.0)),
-                            font: crate::font::default(),
-                            align_x: text::Alignment::Center,
-                            align_y: alignment::Vertical::Center,
-                            shaping: text::Shaping::Advanced,
-                            wrapping: text::Wrapping::default(),
-                            ellipsize: text::Ellipsize::default(),
-                        },
-                        bounds.position(),
+                        description.as_ref(),
+                        row,
                         appearance.description_color,
-                        *viewport,
                     );
                 }
             }
@@ -688,7 +575,9 @@ pub(super) enum OptionElement<'a, S, Item> {
 
 impl<S, Message> Model<S, Message> {
     pub(super) fn elements(&self) -> impl Iterator<Item = OptionElement<'_, S, Message>> + '_ {
-        self.lists.iter().flat_map(|list| {
+        // WMDE: a divider stands only between two lists, never at the edge of the menu.
+        let last = self.lists.len().saturating_sub(1);
+        self.lists.iter().enumerate().flat_map(move |(i, list)| {
             let description = list
                 .description
                 .as_ref()
@@ -699,39 +588,35 @@ impl<S, Message> Model<S, Message> {
 
             description
                 .chain(options)
-                .chain(std::iter::once(OptionElement::Separator))
+                .chain((i < last).then_some(OptionElement::Separator))
         })
     }
 
-    fn element_heights(
-        &self,
-        vertical_padding: f32,
-        text_line_height: f32,
-    ) -> impl Iterator<Item = f32> + '_ {
-        self.elements().map(move |element| match element {
-            OptionElement::Option(_) => vertical_padding + text_line_height,
-            OptionElement::Separator => (vertical_padding / 2.0) + 1.0,
-            OptionElement::Description(_) => vertical_padding + text_line_height + 4.0,
+    fn element_heights(&self) -> impl Iterator<Item = f32> + '_ {
+        self.elements().map(|element| match element {
+            OptionElement::Option(_) | OptionElement::Description(_) => ITEM_HEIGHT,
+            OptionElement::Separator => DIVIDER_HEIGHT,
         })
     }
 
+    /// Elements that fit in the viewport, with their height and offset from the list top.
     fn visible_options(
         &self,
-        padding_vertical: f32,
-        text_line_height: f32,
         offset: f32,
         height: f32,
-    ) -> impl Iterator<Item = (OptionElement<'_, S, Message>, f32)> + '_ {
-        let heights = self.element_heights(padding_vertical, text_line_height);
-
+    ) -> impl Iterator<Item = (OptionElement<'_, S, Message>, f32, f32)> + '_ {
         let mut current = 0.0;
         self.elements()
-            .zip(heights)
-            .filter(move |(_, element_height)| {
+            .zip(self.element_heights())
+            .filter_map(move |(element, element_height)| {
+                let start = current;
                 let end = current + element_height;
-                let visible = current >= offset && end <= offset + height;
                 current = end;
-                visible
+                (end > offset && start < offset + height).then_some((
+                    element,
+                    element_height,
+                    start,
+                ))
             })
     }
 }
