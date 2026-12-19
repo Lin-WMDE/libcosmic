@@ -650,9 +650,15 @@ where
                 shell.capture_event();
             }
             Mouse(ButtonReleased(Left)) | Touch(FingerLifted { .. } | FingerLost { .. }) => {
+                // WMDE: only a root under the pointer opens the bar. A release in the gap
+                // between two roots left `open` set with no menu to show, and the bar then
+                // took the next Escape from the window.
+                let over_root = layout
+                    .children()
+                    .any(|root| view_cursor.is_over(root.bounds()));
                 let create_popup = my_state.inner.with_data_mut(|state| {
                     let mut create_popup = false;
-                    if state.menu_states.is_empty() && view_cursor.is_over(layout.bounds()) {
+                    if state.menu_states.is_empty() && over_root {
                         state.view_cursor = view_cursor;
                         state.open = true;
                         create_popup = true;
