@@ -1514,12 +1514,13 @@ impl<T: Application> Cosmic<T> {
                     };
 
                     // WMDE: a main window opened while the backdrop is on asks for it too.
-                    let backdrop_cmd =
-                        if self.app.core().backdrop() && self.app.core().main_window_id() == Some(id) {
-                            iced::window::enable_blur(id)
-                        } else {
-                            Task::none()
-                        };
+                    let backdrop_cmd = if self.app.core().backdrop()
+                        && self.app.core().main_window_id() == Some(id)
+                    {
+                        iced::window::enable_blur(id)
+                    } else {
+                        Task::none()
+                    };
 
                     return Task::batch([
                         blur_cmd,
