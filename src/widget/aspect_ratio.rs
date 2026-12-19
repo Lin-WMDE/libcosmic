@@ -178,8 +178,8 @@ where
             self.constrain_limits(limits.min()),
             self.constrain_limits(limits.max()),
         );
-        self.container
-            .layout(&mut tree.children[0], renderer, &custom_limits)
+        // The tree is the container's already: `children` and `diff` hand it the container.
+        self.container.layout(tree, renderer, &custom_limits)
     }
 
     fn operate(
