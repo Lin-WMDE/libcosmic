@@ -496,7 +496,14 @@ impl<'a> Strip<'a> {
 
         let ring = &self.rings[kind.index()];
         let bands = kind.bands();
-        let columns = ring.len().min(at.width as usize);
+        // WMDE: a band is one pixel per sample, so only as many samples as there are pixels fit;
+        // a curve and lines spread the whole ring over the width (`curve_step`), and cutting
+        // the ring to the width in pixels left their left part empty.
+        let columns = if curve {
+            ring.len()
+        } else {
+            ring.len().min(at.width as usize)
+        };
         if curve && columns > 0 {
             if matches!(self.style, Style::Lines { .. }) {
                 self.draw_lines(frame, theme, kind, at, columns);
