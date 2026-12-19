@@ -241,7 +241,12 @@ where
                                     mouse_area
                                 }
                             })
-                            .apply(|mouse_area| widget::context_menu(mouse_area, item_context))
+                            // WMDE: the open menu stays with the row it was opened over when the
+                            // model is rebuilt in another order: menu state follows position.
+                            .apply(|mouse_area| {
+                                widget::context_menu(mouse_area, item_context)
+                                    .keep_items_while_open(true)
+                            })
                             .apply(Element::from)
                             .apply(|row| match val.item_wrap {
                                 Some(ref wrap) => wrap(entity, row),

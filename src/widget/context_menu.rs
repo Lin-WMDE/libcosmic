@@ -38,6 +38,7 @@ pub fn context_menu<'a, Message: 'static + Clone>(
         item_width: ItemWidth::Uniform(240),
         on_open: None,
         on_close: None,
+        keep_items_while_open: false,
         on_surface_action: None,
     };
 
@@ -66,6 +67,12 @@ pub struct ContextMenu<'a, Message> {
     /// Emitted when the menu closes by any path, including the compositor dismissing it.
     #[setters(strip_option)]
     pub on_close: Option<Message>,
+    /// WMDE: an open menu keeps the items it opened with; items handed in while it is open
+    /// wait until it closes. For an owner whose place in the tree is not its identity: the
+    /// state of a table row's menu belongs to the row's position, and when the rows are
+    /// rebuilt in another order, the open menu would otherwise take the items of whatever
+    /// row moved into that place.
+    pub keep_items_while_open: bool,
     #[setters(skip)]
     pub(crate) on_surface_action:
         Option<Arc<dyn Fn(crate::surface::Action<Message>) -> Message + Send + Sync + 'static>>,
@@ -300,6 +307,9 @@ impl<Message: 'static + Clone> Widget<Message, crate::Theme, crate::Renderer>
     fn diff(&mut self, tree: &mut Tree) {
         tree.diff_children(std::slice::from_mut(&mut self.content));
         let state = tree.state.downcast_mut::<LocalState<Message>>();
+        if self.keep_items_while_open && state.menu_bar_state.inner.with_data(|d| d.open) {
+            return;
+        }
         if let Some(context_menu) = self.context_menu.as_mut() {
             // The popup's item slots were measured at open from the item widgets. Items of
             // another kind or count, such as a divider in a new place, do not fit those slots,
@@ -612,10 +622,18 @@ impl<Message: 'static + Clone> Widget<Message, crate::Theme, crate::Renderer>
         }
 
         let state = tree.state.downcast_ref::<LocalState<Message>>();
-        let Some(context_menu) = self.context_menu.as_mut() else {
+        if !state.menu_bar_state.inner.with_data(|state| state.open) {
+            return content;
+        }
+        // The items the menu opened with, kept by `diff` while it is open.
+        let menu_roots = if self.keep_items_while_open {
+            state.roots.with_data(Clone::clone)
+        } else if let Some(context_menu) = self.context_menu.as_ref() {
+            context_menu.clone()
+        } else {
             return content;
         };
-        if !state.menu_bar_state.inner.with_data(|state| state.open) {
+        if menu_roots.is_empty() {
             return content;
         }
 
@@ -628,7 +646,7 @@ impl<Message: 'static + Clone> Widget<Message, crate::Theme, crate::Renderer>
         let bounds = iced::Rectangle::new(state.context_cursor + translation, Size::new(1.0, 1.0));
         let menu = crate::widget::menu::Menu {
             tree: state.menu_bar_state.clone(),
-            menu_roots: std::borrow::Cow::Owned(context_menu.clone()),
+            menu_roots: std::borrow::Cow::Owned(menu_roots),
             bounds_expand: 16,
             menu_overlays_parent: true,
             close_condition: CloseCondition {

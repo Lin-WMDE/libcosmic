@@ -148,7 +148,10 @@ where
                                     mouse_area
                                 }
                             })
-                            .apply(|ma| widget::context_menu(ma, context_menu)),
+                            // WMDE: see the same call in `standard.rs`.
+                            .apply(|ma| {
+                                widget::context_menu(ma, context_menu).keep_items_while_open(true)
+                            }),
                     )
                     .apply(Element::from)
             })
