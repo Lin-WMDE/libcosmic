@@ -16,7 +16,7 @@ use iced_core::text::{self, Text};
 use iced_core::widget::Tree;
 use iced_core::{
     Border, Clipboard, Element, Length, Padding, Pixels, Point, Rectangle, Renderer, Shadow, Shell,
-    Size, Vector, Widget, alignment, mouse, overlay, renderer, svg, touch,
+    Size, Widget, alignment, mouse, overlay, renderer, svg, touch,
 };
 use iced_widget::scrollable::{Direction, Scrollable, Scrollbar};
 
@@ -52,6 +52,62 @@ pub(crate) fn scrolled_width(width: f32, content_height: f32, max_height: f32) -
     } else {
         width
     }
+}
+
+/// WMDE: room kept between a list and the window's edges, so that the list's frame and
+/// rounded corners stay inside the window instead of under its edge.
+pub(crate) const EDGE: f32 = 8.0;
+
+/// WMDE: on which side of its field a list opens, and how much room it has there.
+pub(crate) struct Placement {
+    pub below: bool,
+    pub max_height: f32,
+    pub max_width: f32,
+}
+
+/// WMDE: where a list `content_height` tall opens for a field `target_height` tall at
+/// `position`, in a window of `bounds`. Down whenever the whole list fits there, up only when
+/// it fits above and not below, otherwise on the roomier side, where it scrolls. The width
+/// is the window's: a list wider than the room to the right of its field slides left (see
+/// [`origin`]) rather than being cut.
+pub(crate) fn placement(
+    bounds: Size,
+    position: Point,
+    target_height: f32,
+    content_height: f32,
+) -> Placement {
+    let space_below = (bounds.height - (position.y + target_height) - EDGE).max(0.0);
+    let space_above = (position.y - EDGE).max(0.0);
+    let below = content_height <= space_below
+        || (content_height > space_above && space_below >= space_above);
+    Placement {
+        below,
+        max_height: if below { space_below } else { space_above },
+        max_width: (bounds.width - 2.0 * EDGE).max(0.0),
+    }
+}
+
+/// WMDE: the top-left corner of a list of `size` placed by `placement`: under or over the
+/// field, and slid left when it would cross the right edge, never past the left one.
+pub(crate) fn origin(
+    placement: &Placement,
+    bounds: Size,
+    position: Point,
+    target_height: f32,
+    size: Size,
+) -> Point {
+    let y = if placement.below {
+        position.y + target_height
+    } else {
+        position.y - size.height
+    };
+    let right = bounds.width - EDGE - size.width;
+    let x = if position.x > right {
+        right.max(EDGE.min(position.x))
+    } else {
+        position.x
+    };
+    Point::new(x, y)
 }
 
 /// Width of a list whose widest label is `label_width`.
@@ -270,30 +326,29 @@ impl<'a, Message: Clone + 'a> Overlay<'a, Message> {
     }
 
     fn _layout(&mut self, renderer: &crate::Renderer, bounds: Size) -> layout::Node {
-        let space_below = bounds.height - (self.position.y + self.target_height);
-        let space_above = self.position.y;
-        let max_height = if space_below > space_above {
-            space_below
-        } else {
-            space_above
-        };
-
-        let limits = layout::Limits::new(
-            Size::ZERO,
-            Size::new(bounds.width - self.position.x, max_height),
-        )
-        .width(scrolled_width(self.width, self.content_height, max_height));
+        let place = placement(
+            bounds,
+            self.position,
+            self.target_height,
+            self.content_height,
+        );
+        let limits =
+            layout::Limits::new(Size::ZERO, Size::new(place.max_width, place.max_height)).width(
+                scrolled_width(self.width, self.content_height, place.max_height),
+            );
 
         let node = self
             .state
             .with_data_mut(|tree| self.container.layout(tree, renderer, &limits));
 
-        let node_size = node.size();
-        node.move_to(if space_below > space_above {
-            self.position + Vector::new(0.0, self.target_height)
-        } else {
-            self.position - Vector::new(0.0, node_size.height)
-        })
+        let size = node.size();
+        node.move_to(origin(
+            &place,
+            bounds,
+            self.position,
+            self.target_height,
+            size,
+        ))
     }
 
     fn _update(

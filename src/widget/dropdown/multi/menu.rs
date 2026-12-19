@@ -12,7 +12,7 @@ use iced_core::text::{self, Text};
 use iced_core::widget::Tree;
 use iced_core::{
     Border, Clipboard, Color, Element, Length, Padding, Pixels, Point, Rectangle, Renderer, Shadow,
-    Shell, Size, Vector, Widget, alignment, mouse, overlay, renderer, svg, touch,
+    Shell, Size, Widget, alignment, mouse, overlay, renderer, svg, touch,
 };
 use iced_widget::scrollable::Scrollable;
 
@@ -193,33 +193,31 @@ impl<'a, Message: 'a> Overlay<'a, Message> {
 
 impl<Message> iced_core::Overlay<Message, crate::Theme, crate::Renderer> for Overlay<'_, Message> {
     fn layout(&mut self, renderer: &crate::Renderer, bounds: Size) -> layout::Node {
-        let position = self.position;
-        let space_below = bounds.height - (position.y + self.target_height);
-        let space_above = position.y;
-
         // The list is as wide as its own contents, and the room to the right of the field is
         // not what decides that: it is laid out against the whole window and slides left when
         // it would otherwise run off the edge. Clipping it to what is left to the right made a
         // field the width of its own label wrap every entry longer than that label.
-        let max_height = if space_below > space_above {
-            space_below
-        } else {
-            space_above
-        };
-        let limits = layout::Limits::new(Size::ZERO, Size::new(bounds.width, max_height))
-            .width(scrolled_width(self.width, self.content_height, max_height));
+        let place = crate::widget::dropdown::menu::placement(
+            bounds,
+            self.position,
+            self.target_height,
+            self.content_height,
+        );
+        let limits =
+            layout::Limits::new(Size::ZERO, Size::new(place.max_width, place.max_height)).width(
+                scrolled_width(self.width, self.content_height, place.max_height),
+            );
 
         let node = self.container.layout(self.state, renderer, &limits);
 
-        let node_size = node.size();
-        let mut origin = if space_below > space_above {
-            position + Vector::new(0.0, self.target_height)
-        } else {
-            position - Vector::new(0.0, node_size.height)
-        };
-        // What does not fit to the right is taken from the left, and never past the edge.
-        origin.x = origin.x.min(bounds.width - node_size.width).max(0.0);
-        node.move_to(origin)
+        let size = node.size();
+        node.move_to(crate::widget::dropdown::menu::origin(
+            &place,
+            bounds,
+            self.position,
+            self.target_height,
+            size,
+        ))
     }
 
     fn update(
