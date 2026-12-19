@@ -150,7 +150,9 @@ impl<'a, Message: Clone + 'static> From<Dialog<'a, Message>> for Element<'a, Mes
         let mut should_space = false;
 
         if let Some(title) = dialog.title {
-            content_col = content_col.push(widget::text::title3(title));
+            // WMDE: a dialog's title is 20 px bold (Title 4), the size of a Windows 11 dialog's
+            // title; Title 3 put a two-line heading over a one-line question.
+            content_col = content_col.push(widget::text::title4(title));
             should_space = true;
         }
         if let Some(body) = dialog.body {
