@@ -712,6 +712,7 @@ impl<App: Application> ApplicationExt for App {
         let core = self.core();
         let is_condensed = core.is_condensed();
         let sharp_corners = core.window.sharp_corners;
+        let nav_bar_flush = core.window.nav_bar_flush;
         let maximized = core.window.is_maximized;
         let content_container = core.window.content_container;
         // WMDE: the compositor draws the backdrop under the whole window, so the title bar is left
@@ -753,7 +754,11 @@ impl<App: Application> ApplicationExt for App {
                             0,
                             if is_condensed { border_padding } else { 8 },
                             border_padding,
-                            border_padding,
+                            if nav_bar_flush && !is_condensed {
+                                0
+                            } else {
+                                border_padding
+                            },
                         ])
                         .into(),
                 );

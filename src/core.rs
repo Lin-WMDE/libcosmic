@@ -59,6 +59,10 @@ pub struct Window {
     pub show_minimize: bool,
     pub is_maximized: bool,
     pub border_padding: Option<u16>,
+    /// WMDE: the nav bar starts at the window's left edge, without the border padding, for a
+    /// sidebar whose rows reach that edge themselves (`wmde_sidebar`). Off by default: a nav
+    /// bar that is a panel of its own, such as a strip of thumbnails, keeps its inset.
+    pub nav_bar_flush: bool,
     height: f32,
     width: f32,
 }
@@ -201,6 +205,7 @@ impl Default for Core {
                 height: 0.,
                 width: 0.,
                 border_padding: None,
+                nav_bar_flush: false,
             },
             focused_window: Vec::new(),
             #[cfg(feature = "applet")]
