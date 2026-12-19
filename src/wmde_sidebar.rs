@@ -26,6 +26,17 @@ use crate::{Element, cosmic_theme, theme};
 /// The width of the sidebar column in every host, in logical pixels.
 pub const WIDTH: f32 = 208.0;
 
+/// The padding of the column a host lays the sidebar rows in. Every host takes it from here, so
+/// that the column's insets and the rows' own change together, in one place.
+pub fn column_padding() -> crate::iced::Padding {
+    let cosmic_theme::Spacing {
+        space_xxxs,
+        space_xxs,
+        ..
+    } = theme::spacing();
+    [space_xxxs, space_xxs].into()
+}
+
 /// Look up a sidebar icon by name.
 ///
 /// `prefer_svg` is what makes this different from a plain `icon::from_name`, and it is load
