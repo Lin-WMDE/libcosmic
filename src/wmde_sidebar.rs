@@ -28,13 +28,18 @@ pub const WIDTH: f32 = 208.0;
 
 /// The padding of the column a host lays the sidebar rows in. Every host takes it from here, so
 /// that the column's insets and the rows' own change together, in one place.
+///
+/// Only vertical: the rows reach from the window's edge to the rule, so that a selected or
+/// hovered row is a full-width band, and keep their text in place with an inset of their own
+/// (`row_inset`).
 pub fn column_padding() -> crate::iced::Padding {
-    let cosmic_theme::Spacing {
-        space_xxxs,
-        space_xxs,
-        ..
-    } = theme::spacing();
-    [space_xxxs, space_xxs].into()
+    let cosmic_theme::Spacing { space_xxxs, .. } = theme::spacing();
+    [space_xxxs, 0].into()
+}
+
+/// The horizontal inset a row adds to its own padding where the column used to keep it.
+fn row_inset() -> u16 {
+    theme::spacing().space_xxs
 }
 
 /// Look up a sidebar icon by name.
@@ -62,7 +67,12 @@ pub fn header<M: 'static>(name: String) -> Element<'static, M> {
     } = theme::spacing();
     widget::container(widget::text::heading(name))
         // The gap that separates the groups rides above the header.
-        .padding([space_xs, space_xxs, space_xxxs, space_xxs])
+        .padding([
+            space_xs,
+            space_xxs + row_inset(),
+            space_xxxs,
+            space_xxs + row_inset(),
+        ])
         .into()
 }
 
@@ -117,11 +127,11 @@ pub fn entry_with_end<M: Clone + 'static>(
             .align_y(Alignment::Center),
     )
     .on_press(on_press)
-    .padding([space_xxxs, space_xs])
+    .padding([space_xxxs, space_xs + row_inset()])
     .class(if selected {
         selected_style()
     } else {
-        theme::Button::ListItem([2.0; 4])
+        theme::Button::ListItem([0.0; 4])
     })
     .width(Length::Fill);
 
@@ -157,11 +167,11 @@ pub fn entry_with_detail<M: Clone + 'static>(
         .align_y(Alignment::Center),
     )
     .on_press(on_press)
-    .padding([space_xxs, space_xs])
+    .padding([space_xxs, space_xs + row_inset()])
     .class(if selected {
         selected_style()
     } else {
-        theme::Button::ListItem([2.0; 4])
+        theme::Button::ListItem([0.0; 4])
     })
     .width(Length::Fill)
     .into()
@@ -206,11 +216,11 @@ pub fn drive<M: Clone + 'static>(
     };
     let button = widget::button::custom(content)
         .on_press(on_press)
-        .padding([space_xxxs, space_xs])
+        .padding([space_xxxs, space_xs + row_inset()])
         .class(if selected {
             selected_style()
         } else {
-            theme::Button::ListItem([2.0; 4])
+            theme::Button::ListItem([0.0; 4])
         })
         .width(Length::Fill);
     let nav: Element<'static, M> = match on_middle {
@@ -235,6 +245,8 @@ pub fn drive<M: Clone + 'static>(
             .into(),
         ])
         .align_y(Alignment::Center)
+        // The eject button keeps the inset at the right edge that the row keeps inside.
+        .padding([0, row_inset(), 0, 0])
         .into(),
         None => nav,
     }
@@ -398,7 +410,7 @@ where
 }
 
 /// The look of a row under a drag aimed at its folder - that of a folder in a file list under one,
-/// with the sidebar's own corner radius. It is a layer over the row, not a background under it:
+/// square like every sidebar row. It is a layer over the row, not a background under it:
 /// the selected row paints an opaque background that would hide it, and the row a drag rests on
 /// turns selected when the host opens its folder on hover. The layer stays when it is idle, so
 /// the widget tree keeps its shape between frames.
@@ -416,7 +428,7 @@ fn drop_highlight<M: 'static>(content: Element<'static, M>, lit: bool) -> Elemen
                 border: crate::iced::Border {
                     color: accent.into(),
                     width: 1.0,
-                    radius: [2.0; 4].into(),
+                    radius: [0.0; 4].into(),
                 },
                 ..Default::default()
             }
@@ -474,6 +486,6 @@ fn selected_appearance(theme: &crate::Theme) -> widget::button::Style {
         Some(crate::iced::Color::from(cosmic.primary(false).component.hover).into());
     appearance.text_color = Some(crate::iced::Color::from(cosmic.on_bg_color()));
     appearance.icon_color = Some(crate::iced::Color::from(cosmic.on_bg_color()));
-    appearance.border_radius = [2.0_f32; 4].into();
+    appearance.border_radius = [0.0_f32; 4].into();
     appearance
 }
