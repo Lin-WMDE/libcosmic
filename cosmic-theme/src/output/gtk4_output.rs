@@ -257,8 +257,9 @@ impl Theme {
 
         // GTK 3 reads only the colours; GTK 4 also the WMDE theme's rules for libadwaita apps,
         // which ignore gtk-theme and read nothing but the user's gtk.css.
-        write_atomic(&config_dir, name, &css_str).map_err(OutputError::Io)?;
-        let gtk4_css = with_libadwaita_rules(&css_str, wmde_libadwaita_css().as_deref());
+        let (gtk3_css, gtk4_css) = with_monospace(&css_str, &self.mono_font.family);
+        write_atomic(&config_dir, name, &gtk3_css).map_err(OutputError::Io)?;
+        let gtk4_css = with_libadwaita_rules(&gtk4_css, wmde_libadwaita_css().as_deref());
         write_atomic(&config_dir, gtk4_name, &gtk4_css).map_err(OutputError::Io)?;
 
         Ok(())
@@ -288,6 +289,13 @@ impl Theme {
             ("light.css", "light-gtk4.css")
         };
         let gtk3_css = cosmic_css_dir.join(name);
+        // WMDE: a mode switch only relinks, so the GTK 4 file's `@import` of the libadwaita
+        // rules is checked here against the theme as installed now; a theme removed or
+        // installed since the file was written would otherwise leave it pointing at nothing
+        // or without the rules until the next write.
+        if cosmic_css_dir.join(gtk4_name).is_file() {
+            refresh_libadwaita_rules(&cosmic_css_dir, gtk4_name).map_err(OutputError::Io)?;
+        }
         // A colour file written before the GTK 4 one existed: GTK 4 keeps the colours alone.
         let gtk4_css = Some(cosmic_css_dir.join(gtk4_name))
             .filter(|path| path.is_file())
@@ -392,21 +400,53 @@ fn wmde_libadwaita_css() -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// A CSS string: quoted, with `\` and `"` escaped.
+fn css_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// WMDE: the GTK 3 and the GTK 4 file: the colours and the theme's monospace family, the one
+/// gsettings gets too. GTK 3 takes it on `.monospace`, libadwaita from its
+/// `--monospace-font-family` variable; the size stays the theme's.
+fn with_monospace(colours: &str, family: &str) -> (String, String) {
+    let family = css_string(family);
+    (
+        format!("{colours}.monospace {{ font-family: {family}; }}\n"),
+        format!("{colours}:root {{ --monospace-font-family: {family}; }}\n"),
+    )
+}
+
 /// The GTK 4 colour file: the colours, after an `@import` of the libadwaita rules when the
 /// theme is installed. CSS takes `@import` before anything else; the rules find the colours
 /// all the same, as GTK looks a named colour up when it computes a style, not when it parses.
 fn with_libadwaita_rules(colours: &str, rules: Option<&Path>) -> String {
     match rules {
-        Some(rules) => {
-            let path = rules
-                .display()
-                .to_string()
-                .replace('\\', "\\\\")
-                .replace('"', "\\\"");
-            format!("@import url(\"{path}\");\n{colours}")
-        }
+        Some(rules) => format!(
+            "@import url({});\n{colours}",
+            css_string(&rules.display().to_string())
+        ),
         None => colours.to_owned(),
     }
+}
+
+/// WMDE: a GTK 4 file as written, its `@import` of the libadwaita rules made to match `rules`.
+fn reimport_libadwaita_rules(file: &str, rules: Option<&Path>) -> String {
+    let body = match file.split_once('\n') {
+        Some((first, rest)) if first.starts_with("@import url(") => rest,
+        _ => file,
+    };
+    with_libadwaita_rules(body, rules)
+}
+
+/// WMDE: rewrites the GTK 4 file `dir/name` when its `@import` of the libadwaita rules no
+/// longer matches the theme as installed.
+fn refresh_libadwaita_rules(dir: &Path, name: &str) -> io::Result<()> {
+    let file = fs::read_to_string(dir.join(name))?;
+    let refreshed = reimport_libadwaita_rules(&file, wmde_libadwaita_css().as_deref());
+    if refreshed != file {
+        write_atomic(dir, name, &refreshed)?;
+    }
+    Ok(())
 }
 
 fn component_gtk4_css(prefix: &str, c: &Component) -> String {
@@ -465,6 +505,37 @@ mod tests {
         assert_eq!(with_libadwaita_rules(colours, None), colours);
         let quoted = with_libadwaita_rules("", Some(Path::new("/a \"b\"/c.css")));
         assert_eq!(quoted, "@import url(\"/a \\\"b\\\"/c.css\");\n");
+    }
+
+    /// Both files carry the theme's monospace family, quoted and escaped, after the colours.
+    #[test]
+    fn both_files_carry_the_monospace_family() {
+        let (gtk3, gtk4) = with_monospace("@define-color a #000000;\n", "Noto \"Sans\" Mono");
+        assert_eq!(
+            gtk3,
+            "@define-color a #000000;\n.monospace { font-family: \"Noto \\\"Sans\\\" Mono\"; }\n"
+        );
+        assert_eq!(
+            gtk4,
+            "@define-color a #000000;\n:root { --monospace-font-family: \"Noto \\\"Sans\\\" Mono\"; }\n"
+        );
+    }
+
+    /// A mode switch adds the libadwaita rules when the theme appeared, drops them when it
+    /// went, and leaves the rest of the file as written.
+    #[test]
+    fn a_mode_switch_brings_the_import_up_to_date() {
+        let body = "@define-color a #000000;\n";
+        let rules = Path::new("/usr/share/themes/WMDE/gtk-4.0/libadwaita.css");
+        let with = with_libadwaita_rules(body, Some(rules));
+        assert_eq!(reimport_libadwaita_rules(body, Some(rules)), with);
+        assert_eq!(reimport_libadwaita_rules(&with, None), body);
+        assert_eq!(reimport_libadwaita_rules(&with, Some(rules)), with);
+        let moved = Path::new("/home/u/.local/share/themes/WMDE/gtk-4.0/libadwaita.css");
+        assert_eq!(
+            reimport_libadwaita_rules(&with, Some(moved)),
+            with_libadwaita_rules(body, Some(moved))
+        );
     }
 
     /// The names the WMDE GTK theme draws its widgets with, each once, in both palettes.
