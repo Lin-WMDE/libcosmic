@@ -472,6 +472,24 @@ impl Core {
         self.focused_window.last().copied()
     }
 
+    /// WMDE: whether the focused window is one the framework opened for the application - its
+    /// About window or the window of its dialog - rather than one of the application's own.
+    #[must_use]
+    pub(crate) fn secondary_window_focused(&self) -> bool {
+        let Some(focused) = self.focused_window() else {
+            return false;
+        };
+        #[cfg(all(feature = "about", feature = "multi-window"))]
+        if self.about_window == Some(focused) {
+            return true;
+        }
+        #[cfg(all(wayland_platform, target_os = "linux"))]
+        if self.dialog_window == Some(focused) {
+            return true;
+        }
+        false
+    }
+
     /// Get the current focus chain of windows
     #[must_use]
     #[inline]

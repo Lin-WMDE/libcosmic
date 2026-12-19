@@ -1005,6 +1005,10 @@ impl<T: Application> Cosmic<T> {
                     return self.app.close_about();
                 }
                 keyboard_nav::Action::Escape => return self.app.on_escape(),
+                // WMDE: search and F11 act on the application's own window; pressed in the About
+                // or the dialog window they would reach the window behind it.
+                keyboard_nav::Action::Search | keyboard_nav::Action::Fullscreen
+                    if self.app.core().secondary_window_focused() => {}
                 keyboard_nav::Action::Search => return self.app.on_search(),
 
                 keyboard_nav::Action::Fullscreen => return self.app.on_fullscreen(),
