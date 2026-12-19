@@ -1,11 +1,12 @@
 use derive_setters::Setters;
 
+use super::rows::{Plan, Windowed};
 use crate::widget::table::model::category::{ItemCategory, ItemInterface};
 use crate::widget::table::model::selection::Selectable;
 use crate::widget::table::model::{Entity, Model};
 use crate::widget::{self, container, divider, menu};
 use crate::{Apply, Element, theme};
-use iced::{Alignment, Length, Padding};
+use iced::{Alignment, Length, Padding, Size};
 
 // THIS IS A PLACEHOLDER UNTIL A MORE SOPHISTICATED WIDGET CAN BE DEVELOPED
 
@@ -85,18 +86,37 @@ where
     Message: Clone + 'static,
 {
     fn from(val: TableView<'a, SelectionMode, Item, Category, Message>) -> Self {
+        // WMDE: only the rows near the screen are built; see `rows.rs`. The column is the
+        // header, then a divider and a row per row.
+        let size = Size::new(val.width, val.height);
+        let rows = val.model.order.len();
+        Windowed::new(size, rows, 1, 2, move |plan| val.column(plan)).into()
+    }
+}
+
+impl<'a, SelectionMode, Item, Category, Message>
+    TableView<'a, SelectionMode, Item, Category, Message>
+where
+    Category: ItemCategory,
+    Item: ItemInterface<Category>,
+    Model<SelectionMode, Item, Category>: Selectable,
+    SelectionMode: Default,
+    Message: Clone + 'static,
+{
+    /// The table's column with the rows of `plan` built and the others as spacers.
+    fn column(&self, plan: Plan) -> Element<'a, Message> {
         // Header row
-        let header_row = val
+        let header_row = self
             .model
             .categories
             .iter()
             .copied()
             .map(|category| {
-                let cat_context_tree = (val.category_context_builder)(category);
+                let cat_context_tree = (self.category_context_builder)(category);
 
                 let mut sort_state = 0;
 
-                if let Some(sort) = val.model.sort
+                if let Some(sort) = self.model.sort
                     && sort.0 == category
                 {
                     if sort.1 {
@@ -108,7 +128,7 @@ where
 
                 // Build the category header
                 widget::row::with_capacity(2)
-                    .spacing(val.icon_spacing)
+                    .spacing(self.icon_spacing)
                     .push(widget::text::heading(category.to_string()))
                     .push_maybe(match sort_state {
                         1 => Some(widget::icon::from_name("pan-up-symbolic").icon()),
@@ -118,16 +138,16 @@ where
                     .apply(container)
                     .padding(
                         Padding::default()
-                            .left(val.item_padding.left)
-                            .right(val.item_padding.right),
+                            .left(self.item_padding.left)
+                            .right(self.item_padding.right),
                     )
                     .width(category.width())
-                    .height(val.header_height.unwrap_or(Length::Shrink))
+                    .height(self.header_height.unwrap_or(Length::Shrink))
                     .align_x(category.align())
                     .align_y(Alignment::Center)
                     .apply(widget::mouse_area)
                     .apply(|mouse_area| {
-                        if let Some(ref on_category_select) = val.on_category_mb_left {
+                        if let Some(ref on_category_select) = self.on_category_mb_left {
                             mouse_area.on_press((on_category_select)(category))
                         } else {
                             mouse_area
@@ -143,35 +163,37 @@ where
         let row_radii = theme::active().cosmic().corner_radii.radius_xl;
 
         // Build the items
-        let items_full = if val.model.items.is_empty() {
+        let items_full = if self.model.items.is_empty() {
             vec![
                 divider::horizontal::default()
                     .apply(container)
-                    .padding(val.divider_padding)
+                    .padding(self.divider_padding)
                     .apply(Element::from),
             ]
         } else {
-            val.model
+            self.model
                 .iter()
+                .skip(plan.first)
+                .take(plan.last - plan.first)
                 .flat_map(move |entity| {
-                    let item = val.model.item(entity).unwrap();
-                    let categories = &val.model.categories;
-                    let selected = val.model.is_active(entity);
-                    let item_context = (val.item_context_builder)(item);
+                    let item = self.model.item(entity).unwrap();
+                    let categories = &self.model.categories;
+                    let selected = self.model.is_active(entity);
+                    let item_context = (self.item_context_builder)(item);
 
                     [
                         divider::horizontal::default()
                             .apply(container)
-                            .padding(val.divider_padding)
+                            .padding(self.divider_padding)
                             .apply(Element::from),
                         categories
                             .iter()
                             .map(|category| {
                                 widget::row::with_capacity(2)
-                                    .spacing(val.icon_spacing)
+                                    .spacing(self.icon_spacing)
                                     .push_maybe(
                                         item.get_icon(*category)
-                                            .map(|icon| icon.size(val.icon_size)),
+                                            .map(|icon| icon.size(self.icon_size)),
                                     )
                                     .push(widget::text::body(item.get_text(*category)))
                                     .align_y(Alignment::Center)
@@ -192,7 +214,7 @@ where
                             // stay on the mouse area around it, which has no styling of its
                             // own.
                             .apply(widget::button::custom)
-                            .padding(val.item_padding)
+                            .padding(self.item_padding)
                             .width(Length::Fill)
                             // No on_press: a button that takes the press consumes it, and the
                             // mouse area around it would never see the second click of a
@@ -204,14 +226,14 @@ where
                             .apply(widget::mouse_area)
                             // Left click
                             .apply(|mouse_area| {
-                                if let Some(ref on_item_mb) = val.on_item_mb_left {
+                                if let Some(ref on_item_mb) = self.on_item_mb_left {
                                     mouse_area.on_press((on_item_mb)(entity))
                                 } else {
                                     mouse_area
                                 }
                             })
                             .apply(|mouse_area| {
-                                if let Some(ref on_item_mb) = val.on_item_mb_left_release {
+                                if let Some(ref on_item_mb) = self.on_item_mb_left_release {
                                     mouse_area.on_release((on_item_mb)(entity))
                                 } else {
                                     mouse_area
@@ -219,7 +241,7 @@ where
                             })
                             // Double click
                             .apply(|mouse_area| {
-                                if let Some(ref on_item_mb) = val.on_item_mb_double {
+                                if let Some(ref on_item_mb) = self.on_item_mb_double {
                                     mouse_area.on_double_click((on_item_mb)(entity))
                                 } else {
                                     mouse_area
@@ -227,7 +249,7 @@ where
                             })
                             // Middle click
                             .apply(|mouse_area| {
-                                if let Some(ref on_item_mb) = val.on_item_mb_mid {
+                                if let Some(ref on_item_mb) = self.on_item_mb_mid {
                                     mouse_area.on_middle_press((on_item_mb)(entity))
                                 } else {
                                     mouse_area
@@ -235,7 +257,7 @@ where
                             })
                             // Right click
                             .apply(|mouse_area| {
-                                if let Some(ref on_item_mb) = val.on_item_mb_right {
+                                if let Some(ref on_item_mb) = self.on_item_mb_right {
                                     mouse_area.on_right_press((on_item_mb)(entity))
                                 } else {
                                     mouse_area
@@ -248,7 +270,7 @@ where
                                     .keep_items_while_open(true)
                             })
                             .apply(Element::from)
-                            .apply(|row| match val.item_wrap {
+                            .apply(|row| match self.item_wrap {
                                 Some(ref wrap) => wrap(entity, row),
                                 None => row,
                             }),
@@ -256,14 +278,18 @@ where
                 })
                 .collect::<Vec<Element<'a, Message>>>()
         };
-        let mut elements = items_full;
-        elements.insert(0, header_row);
+        let spacing = f32::from(self.item_spacing);
+        let mut elements = Vec::with_capacity(items_full.len() + 3);
+        elements.push(header_row);
+        elements.extend(plan.spacer(plan.first, spacing));
+        elements.extend(items_full);
+        elements.extend(plan.spacer(plan.rows - plan.last, spacing));
         elements
             .apply(widget::column::with_children)
-            .width(val.width)
-            .height(val.height)
-            .spacing(val.item_spacing)
-            .padding(val.element_padding)
+            .width(self.width)
+            .height(self.height)
+            .spacing(self.item_spacing)
+            .padding(self.element_padding)
             .apply(Element::from)
     }
 }
