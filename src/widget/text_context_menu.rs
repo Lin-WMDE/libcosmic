@@ -632,8 +632,8 @@ pub(crate) fn create_text_context_popup(
                 corners: Some(CornerRadius {
                     top_left: rad[0] as u32,
                     top_right: rad[1] as u32,
-                    bottom_left: rad[2] as u32,
-                    bottom_right: rad[3] as u32,
+                    bottom_left: rad[3] as u32,
+                    bottom_right: rad[2] as u32,
                 }),
                 ..Default::default()
             },
