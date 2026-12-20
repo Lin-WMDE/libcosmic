@@ -1065,14 +1065,7 @@ impl<T: Application> Cosmic<T> {
                     } else {
                         iced::window::disable_blur
                     };
-                    if core.blur(&theme, None) {
-                        cmds.push(blur(
-                            self.app
-                                .core()
-                                .main_window_id()
-                                .unwrap_or(window::Id::RESERVED),
-                        ));
-                    }
+                    cmds.extend(self.main_window_blur(core.blur(&theme, None), new_blur));
                     for (id, wrapper, ..) in &self.surface_views {
                         let overriden = wrapper.2(&self.app);
                         if core.blur(&theme, Some(wrapper.1)) && overriden.blur.unwrap_or(true) {
@@ -1156,12 +1149,7 @@ impl<T: Application> Cosmic<T> {
                                 iced::window::disable_blur
                             };
 
-                            cmds.push(blur(
-                                self.app
-                                    .core()
-                                    .main_window_id()
-                                    .unwrap_or(window::Id::RESERVED),
-                            ));
+                            cmds.extend(self.main_window_blur(true, new_blur));
 
                             for (id, wrapper, ..) in &self.surface_views {
                                 let overriden = wrapper.2(&self.app);
@@ -1272,14 +1260,10 @@ impl<T: Application> Cosmic<T> {
                                     iced::window::disable_blur
                                 };
 
-                                if core.blur(&cosmic_theme, None) {
-                                    cmds.push(blur(
-                                        self.app
-                                            .core()
-                                            .main_window_id()
-                                            .unwrap_or(window::Id::RESERVED),
-                                    ));
-                                }
+                                cmds.extend(self.main_window_blur(
+                                    core.blur(&cosmic_theme, None),
+                                    cosmic_theme.transparent,
+                                ));
                                 for (id, wrapper, ..) in &self.surface_views {
                                     let overriden = wrapper.2(&self.app);
                                     if core.blur(&cosmic_theme, Some(wrapper.1))
@@ -1560,14 +1544,7 @@ impl<T: Application> Cosmic<T> {
                         iced::window::disable_blur
                     };
                     let mut cmds = Vec::with_capacity(1 + self.surface_views.len());
-                    if self.app.core().blur(&t, None) {
-                        cmds.push(blur(
-                            self.app
-                                .core()
-                                .main_window_id()
-                                .unwrap_or(window::Id::RESERVED),
-                        ));
-                    }
+                    cmds.extend(self.main_window_blur(self.app.core().blur(&t, None), new_blur));
                     for (id, wrapper, ..) in &self.surface_views {
                         let overriden = wrapper.2(&self.app);
                         if self.app.core().blur(&t, Some(wrapper.1))
@@ -1600,6 +1577,35 @@ impl<App: Application> Cosmic<App> {
             backdrop_titlebars: crate::config::CompBackdrop::default().backdrop_titlebars,
             #[cfg(all(wayland_platform, target_os = "linux"))]
             closing_dialog_windows: Vec::new(),
+        }
+    }
+
+    /// WMDE: the blur request for the main window after a theme change. While [`Core::backdrop`]
+    /// is on, the window keeps its background effect whatever the theme's frost says: dropping it
+    /// left the title bar transparent over nothing until the switch was toggled. Otherwise
+    /// upstream's rule: only when `frost` says the window is blurred at all, on or off with
+    /// `blur`.
+    #[cfg(wayland_platform)]
+    fn main_window_blur(
+        &self,
+        frost: bool,
+        blur: bool,
+    ) -> Option<Task<crate::Action<App::Message>>> {
+        let id = self
+            .app
+            .core()
+            .main_window_id()
+            .unwrap_or(window::Id::RESERVED);
+        if self.app.core().backdrop() {
+            Some(iced::window::enable_blur(id))
+        } else if frost {
+            Some(if blur {
+                iced::window::enable_blur(id)
+            } else {
+                iced::window::disable_blur(id)
+            })
+        } else {
+            None
         }
     }
 
