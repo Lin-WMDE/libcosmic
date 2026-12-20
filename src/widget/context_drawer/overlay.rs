@@ -9,6 +9,17 @@ use iced::advanced::{Clipboard, Shell, overlay, renderer};
 use iced::{Event, Point, Size, mouse};
 use iced_core::{Renderer, touch};
 
+/// WMDE: the bounds of the pane itself. The drawer element fills the content's width and puts
+/// the pane at its end, so the overlay's own bounds cover the whole content: taking the mouse
+/// over those left the content, its menu bar included, without a cursor while the drawer was
+/// open.
+fn pane_bounds(layout: Layout<'_>) -> iced::Rectangle {
+    layout
+        .children()
+        .next()
+        .map_or_else(|| layout.bounds(), |pane| pane.bounds())
+}
+
 pub(super) struct Overlay<'a, 'b, Message> {
     pub(crate) position: Point,
     pub(super) content: &'b mut Element<'a, Message>,
@@ -65,15 +76,15 @@ where
             shell,
             &layout.bounds(),
         );
+        let pane = pane_bounds(layout);
         match event {
             Event::Mouse(e) if !matches!(e, mouse::Event::CursorLeft) => {
-                if cursor.is_over(layout.bounds()) {
+                if cursor.is_over(pane) {
                     shell.capture_event();
                 }
             }
             Event::Touch(e)
-                if !matches!(e, touch::Event::FingerLost { .. })
-                    && cursor.is_over(layout.bounds()) =>
+                if !matches!(e, touch::Event::FingerLost { .. }) && cursor.is_over(pane) =>
             {
                 shell.capture_event();
             }
@@ -126,7 +137,7 @@ where
             .as_widget()
             .mouse_interaction(self.tree, layout, cursor, viewport, renderer);
         if let mouse::Interaction::None = interaction
-            && cursor.is_over(layout.bounds())
+            && cursor.is_over(pane_bounds(layout))
         {
             return mouse::Interaction::Idle;
         }
