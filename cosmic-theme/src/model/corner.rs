@@ -36,12 +36,15 @@ impl Default for CornerRadii {
 }
 
 /// Roundness options for the Cosmic theme
+///
+/// WMDE: the stack's own radii (`CornerRadii::default`) are the slightly round style, the one a
+/// theme starts with; the round style rounds every element, with upstream's radii.
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Roundness {
     /// Round style
-    #[default]
     Round,
     /// Slightly round style
+    #[default]
     SlightlyRound,
     /// Square style
     Square,
@@ -50,15 +53,15 @@ pub enum Roundness {
 impl From<Roundness> for CornerRadii {
     fn from(value: Roundness) -> Self {
         match value {
-            Roundness::Round => CornerRadii::default(),
-            Roundness::SlightlyRound => CornerRadii {
+            Roundness::Round => CornerRadii {
                 radius_0: [0.0; 4],
-                radius_xs: [2.0; 4],
+                radius_xs: [4.0; 4],
                 radius_s: [8.0; 4],
-                radius_m: [8.0; 4],
-                radius_l: [8.0; 4],
-                radius_xl: [8.0; 4],
+                radius_m: [16.0; 4],
+                radius_l: [32.0; 4],
+                radius_xl: [160.0; 4],
             },
+            Roundness::SlightlyRound => CornerRadii::default(),
             Roundness::Square => CornerRadii {
                 radius_0: [0.0; 4],
                 radius_xs: [2.0; 4],
