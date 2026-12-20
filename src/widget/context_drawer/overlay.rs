@@ -149,3 +149,129 @@ where
         )
     }
 }
+
+/// WMDE: the drawer together with the overlays of the content under it. Those of the content -
+/// the menus of a menu bar, dropdowns, context menus - are drawn above the drawer and get an
+/// event first; the drawer gets only an event they did not capture, so a click on a menu item
+/// over the drawer does not reach the drawer as well.
+pub(super) struct Stacked<'a, Message> {
+    pub(super) drawer: overlay::Element<'a, Message, crate::Theme, crate::Renderer>,
+    pub(super) content: overlay::Element<'a, Message, crate::Theme, crate::Renderer>,
+}
+
+impl<Message> overlay::Overlay<Message, crate::Theme, crate::Renderer> for Stacked<'_, Message> {
+    fn layout(&mut self, renderer: &crate::Renderer, bounds: Size) -> layout::Node {
+        layout::Node::with_children(
+            bounds,
+            vec![
+                self.drawer.as_overlay_mut().layout(renderer, bounds),
+                self.content.as_overlay_mut().layout(renderer, bounds),
+            ],
+        )
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut crate::Renderer,
+        theme: &crate::Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        let mut children = layout.children();
+        let (Some(drawer), Some(content)) = (children.next(), children.next()) else {
+            return;
+        };
+        self.drawer
+            .as_overlay()
+            .draw(renderer, theme, style, drawer, cursor);
+        self.content
+            .as_overlay()
+            .draw(renderer, theme, style, content, cursor);
+    }
+
+    fn operate(
+        &mut self,
+        layout: Layout<'_>,
+        renderer: &crate::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let mut children = layout.children();
+        let (Some(drawer), Some(content)) = (children.next(), children.next()) else {
+            return;
+        };
+        operation.traverse(&mut |operation| {
+            self.drawer
+                .as_overlay_mut()
+                .operate(drawer, renderer, operation);
+            self.content
+                .as_overlay_mut()
+                .operate(content, renderer, operation);
+        });
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &crate::Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let mut children = layout.children();
+        let (Some(drawer), Some(content)) = (children.next(), children.next()) else {
+            return;
+        };
+        self.content
+            .as_overlay_mut()
+            .update(event, content, cursor, renderer, clipboard, shell);
+        if shell.is_event_captured() {
+            return;
+        }
+        self.drawer
+            .as_overlay_mut()
+            .update(event, drawer, cursor, renderer, clipboard, shell);
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &crate::Renderer,
+    ) -> mouse::Interaction {
+        let mut children = layout.children();
+        let (Some(drawer), Some(content)) = (children.next(), children.next()) else {
+            return mouse::Interaction::default();
+        };
+        self.content
+            .as_overlay()
+            .mouse_interaction(content, cursor, renderer)
+            .max(
+                self.drawer
+                    .as_overlay()
+                    .mouse_interaction(drawer, cursor, renderer),
+            )
+    }
+
+    fn overlay<'c>(
+        &'c mut self,
+        layout: Layout<'c>,
+        renderer: &crate::Renderer,
+    ) -> Option<overlay::Element<'c, Message, crate::Theme, crate::Renderer>> {
+        let mut children = layout.children();
+        let (drawer, content) = (children.next()?, children.next()?);
+        let nested: Vec<_> = [
+            self.drawer.as_overlay_mut().overlay(drawer, renderer),
+            self.content.as_overlay_mut().overlay(content, renderer),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!nested.is_empty()).then(|| overlay::Group::with_children(nested).overlay())
+    }
+
+    fn index(&self) -> f32 {
+        self.drawer.as_overlay().index()
+    }
+}

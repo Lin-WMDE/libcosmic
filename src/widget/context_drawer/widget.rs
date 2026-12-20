@@ -1,7 +1,7 @@
 // Copyright 2023 System76 <info@system76.com>
 // SPDX-License-Identifier: MPL-2.0
 
-use super::overlay::Overlay;
+use super::overlay::{Overlay, Stacked};
 use crate::widget::{self, LayerContainer, button, column, container, icon, row, scrollable, text};
 use crate::{Apply, Element, Renderer, Theme, fl};
 use std::borrow::Cow;
@@ -306,8 +306,8 @@ impl<Message: Clone> Widget<Message, crate::Theme, Renderer> for ContextDrawer<'
         &'b mut self,
         tree: &'b mut Tree,
         layout: Layout<'b>,
-        _renderer: &Renderer,
-        _viewport: &Rectangle,
+        renderer: &Renderer,
+        viewport: &Rectangle,
         translation: Vector,
     ) -> Option<iced_overlay::Element<'b, Message, crate::Theme, Renderer>> {
         let bounds = layout.bounds();
@@ -316,12 +316,30 @@ impl<Message: Clone> Widget<Message, crate::Theme, Renderer> for ContextDrawer<'
         position.x += translation.x;
         position.y += translation.y;
 
-        Some(iced_overlay::Element::new(Box::new(Overlay {
+        let (content_tree, drawer_tree) = tree.children.split_at_mut(1);
+        let drawer = iced_overlay::Element::new(Box::new(Overlay {
             content: &mut self.drawer,
-            tree: &mut tree.children[1],
+            tree: &mut drawer_tree[0],
             width: bounds.width,
             position,
-        })))
+        }));
+
+        // WMDE: the content under the drawer keeps its own overlays - the menus of a menu bar,
+        // dropdowns, context menus - above the drawer. Returning the drawer alone shut every
+        // one of them while the drawer was open.
+        match self.content.as_widget_mut().overlay(
+            &mut content_tree[0],
+            layout,
+            renderer,
+            viewport,
+            translation,
+        ) {
+            Some(content) => Some(iced_overlay::Element::new(Box::new(Stacked {
+                drawer,
+                content,
+            }))),
+            None => Some(drawer),
+        }
     }
 
     #[cfg(feature = "a11y")]
