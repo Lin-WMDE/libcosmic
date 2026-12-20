@@ -764,7 +764,7 @@ where
                             if let cosmic_config::Error::GetKey(_, err) = &why
                                 && err.kind() == std::io::ErrorKind::NotFound
                             {
-                                // The switch was never set: the backdrop is off.
+                                // The switch was never set: the default stands.
                                 continue;
                             }
                             tracing::error!(?why, "compositor config update error");
@@ -1597,7 +1597,7 @@ impl<App: Application> Cosmic<App> {
             surface_views: HashMap::new(),
             opened_surfaces: HashMap::new(),
             blur_enabled: false,
-            backdrop_titlebars: false,
+            backdrop_titlebars: crate::config::CompBackdrop::default().backdrop_titlebars,
             #[cfg(all(wayland_platform, target_os = "linux"))]
             closing_dialog_windows: Vec::new(),
         }

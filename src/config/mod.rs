@@ -16,11 +16,20 @@ pub const COMP_ID: &str = "fun.wmde.Comp";
 
 /// WMDE: the compositor's backdrop switch. One key of the compositor's config, so an application
 /// follows the same switch the compositor does instead of a second one of its own.
-#[derive(Clone, CosmicConfigEntry, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, CosmicConfigEntry, Debug, Eq, PartialEq)]
 #[version = 1]
 pub struct CompBackdrop {
     /// The backdrop under the title bars.
     pub backdrop_titlebars: bool,
+}
+
+/// On, as the compositor's own default: a switch never set leaves the backdrop on.
+impl Default for CompBackdrop {
+    fn default() -> Self {
+        Self {
+            backdrop_titlebars: true,
+        }
+    }
 }
 
 pub static COSMIC_TK: LazyLock<RwLock<CosmicTk>> = LazyLock::new(|| {
