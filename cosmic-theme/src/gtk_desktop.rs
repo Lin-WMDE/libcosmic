@@ -8,7 +8,7 @@ use std::path::PathBuf;
 /// GTK themes in order of preference, as (light, dark): the WMDE GTK theme, then adw-gtk3.
 pub const GTK_THEMES: [(&str, &str); 2] = [("WMDE", "WMDE-dark"), ("adw-gtk3", "adw-gtk3-dark")];
 
-/// The size of both GTK fonts: the stack's interface text, 12 px, which is 9 pt at 96 DPI
+/// The size of the GTK and Qt fonts: the stack's interface text, 12 px, which is 9 pt at 96 DPI
 /// (`body` and `monotext` in `libcosmic/src/widget/text.rs`). The theme carries a family and
 /// no size.
 pub const GTK_FONT_SIZE_PT: &str = "9";
@@ -48,6 +48,13 @@ pub fn gtk_theme_dirs() -> Vec<PathBuf> {
 #[must_use]
 pub fn gtk_font_name(family: &str) -> String {
     format!("{family} {GTK_FONT_SIZE_PT}")
+}
+
+/// The same font as `qt5ct.conf` and `qt6ct.conf` hold it. The quotes are part of the value:
+/// without them the comma makes a list of it, and Qt reads no font.
+#[must_use]
+pub fn qt_font_name(family: &str) -> String {
+    format!("\"{family},{GTK_FONT_SIZE_PT}\"")
 }
 
 /// The title bar buttons, as GTK's `button-layout` and `Gtk/DecorationLayout` write them.

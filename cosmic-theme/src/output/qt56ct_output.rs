@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::vec;
 
 use super::{OutputError, qt_settings_ini_style};
+use crate::gtk_desktop::qt_font_name;
 
 impl Theme {
     /// The "version" of this theme.
@@ -131,15 +132,16 @@ inactive_colors={}
 
     /// Edits qt{5,6}ct.conf to use COSMIC styles if needed.
     #[cold]
-    pub fn apply_qt56ct(is_dark: bool) -> Result<(), OutputError> {
-        let qt5ct_res = Self::apply_ct("qt5ct", is_dark);
-        let qt6ct_res = Self::apply_ct("qt6ct", is_dark);
+    pub fn apply_qt56ct(&self) -> Result<(), OutputError> {
+        let qt5ct_res = self.apply_ct("qt5ct");
+        let qt6ct_res = self.apply_ct("qt6ct");
         qt5ct_res?;
         qt6ct_res?;
         Ok(())
     }
     #[cold]
-    fn apply_ct(ct: &str, is_dark: bool) -> Result<(), OutputError> {
+    fn apply_ct(&self, ct: &str) -> Result<(), OutputError> {
+        let is_dark = self.is_dark;
         let path = Self::get_conf_path(ct)?;
         let file_content = fs::read_to_string(&path).map_err(OutputError::Io)?;
         let mut ini = Ini::new_cs();
@@ -177,8 +179,6 @@ inactive_colors={}
             ini.setstr("Appearance", "icon_theme", Some(icon_theme));
             // Use COSMIC dialogs instead of KDE's
             ini.setstr("Appearance", "standard_dialogs", Some("xdgdesktopportal"));
-
-            // TODO: Add fonts section to match COSMIC
         } else {
             // Config is not outdated, check before updating light/dark mode only!
 
@@ -213,6 +213,10 @@ inactive_colors={}
             }
         }
 
+        // Apart from the version: a config of any age gets the fonts, unless it has its own.
+        claim_font(&mut ini, "general", &self.font.family);
+        claim_font(&mut ini, "fixed", &self.mono_font.family);
+
         ini.pretty_write(path, &qt_settings_ini_style())
             .map_err(OutputError::Io)?;
         Ok(())
@@ -245,6 +249,11 @@ inactive_colors={}
         ini.remove_key("Appearance", "cosmic_qt_version");
         ini.remove_key("Appearance", "color_scheme_path");
         ini.remove_key("Appearance", "icon_theme");
+        for key in ["general", "fixed"] {
+            if ini.get("Fonts", key).is_some_and(|font| is_our_font(&font)) {
+                ini.remove_key("Fonts", key);
+            }
+        }
 
         ini.pretty_write(path, &qt_settings_ini_style())
             .map_err(OutputError::Io)?;
@@ -299,6 +308,19 @@ inactive_colors={}
 
         Ok(config_dir.join(file_name))
     }
+}
+
+/// WMDE: sets a font of qt5ct or qt6ct to the interface's, unless the user picked one there.
+fn claim_font(ini: &mut Ini, key: &str, family: &str) {
+    if ini.get("Fonts", key).is_none_or(|font| is_our_font(&font)) {
+        ini.setstr("Fonts", key, Some(&qt_font_name(family)));
+    }
+}
+
+/// Whether a `[Fonts]` value is one of [`qt_font_name`]: a family and a size alone. qt5ct and
+/// qt6ct themselves save every field of a font.
+fn is_our_font(value: &str) -> bool {
+    value.starts_with('"') && value.split(',').count() == 2
 }
 
 /// Defines the different symbolic color roles used in current GUIs.
@@ -424,5 +446,30 @@ mod tests {
     fn test_dark_default_qpalette() {
         let dark_default_qpalette = Theme::dark_default().as_qpalette();
         insta::assert_snapshot!(dark_default_qpalette);
+    }
+
+    #[test]
+    fn the_fonts_follow_the_theme() {
+        let mut ini = Ini::new_cs();
+        claim_font(&mut ini, "general", "Noto Sans");
+        assert_eq!(ini.get("Fonts", "general").unwrap(), "\"Noto Sans,9\"");
+
+        let mut reread = Ini::new_cs();
+        reread.read(ini.writes()).unwrap();
+        claim_font(&mut reread, "general", "Inter");
+        assert_eq!(reread.get("Fonts", "general").unwrap(), "\"Inter,9\"");
+    }
+
+    #[test]
+    fn a_font_picked_in_qt6ct_stays() {
+        for own in [
+            "\"Cantarell,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\"",
+            "@Variant(\\0\\0\\0@\\0\\0\\0\\x12)",
+        ] {
+            let mut ini = Ini::new_cs();
+            ini.setstr("Fonts", "general", Some(own));
+            claim_font(&mut ini, "general", "Noto Sans");
+            assert_eq!(ini.get("Fonts", "general").unwrap(), own);
+        }
     }
 }

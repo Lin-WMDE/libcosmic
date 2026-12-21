@@ -34,7 +34,7 @@ impl Theme {
     /// Apply COSMIC theme exports for GTK and Qt applications.
     pub fn apply_exports(&self) -> Result<(), OutputError> {
         let gtk_res = Theme::apply_gtk(self.is_dark);
-        let qt56ct_res = Theme::apply_qt56ct(self.is_dark);
+        let qt56ct_res = self.apply_qt56ct();
         gtk_res?;
         qt56ct_res?;
         Ok(())
