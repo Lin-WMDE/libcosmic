@@ -662,7 +662,10 @@ pub fn update<
                     reactive: true,
                     // WMDE: the frame of the list starts under the left edge of the field.
                     offset: (-translation.x as i32, -translation.y as i32),
-                    constraint_adjustment: 9,
+                    // WMDE: slide_x | slide_y | flip_y. A list that fits neither under nor over
+                    // its field slides onto the screen rather than running off it; the list is
+                    // capped at POPUP_ROWS (see `menu_widget`), so it always fits a screen.
+                    constraint_adjustment: 11,
                     ..Default::default()
                 },
                 parent_size: None,
@@ -872,6 +875,9 @@ pub fn mouse_interaction(layout: Layout<'_>, cursor: mouse::Cursor) -> mouse::In
 #[cfg(wayland_platform)]
 /// Returns the current menu widget of a [`Dropdown`].
 #[allow(clippy::too_many_arguments)]
+/// WMDE: the most rows a dropdown list in its own popup shows before it scrolls.
+const POPUP_ROWS: f32 = 16.0;
+
 pub fn menu_widget<
     S: AsRef<str> + Send + Sync + Clone + 'static,
     Message: 'static + std::clone::Clone,
@@ -917,6 +923,9 @@ where
         menu.popup(iced::Point::new(0., 0.), bounds.height),
         AUTOSIZE_ID.clone(),
     )
+    // WMDE: a popup does not know where its field is on the screen, so a long list is capped
+    // and scrolls instead of running past the screen's edge.
+    .max_height(crate::widget::menu::ITEM_HEIGHT.mul_add(POPUP_ROWS, 2.0 * super::menu::BORDER))
     .auto_height(true)
     .auto_width(true)
     .min_height(1.)
