@@ -194,6 +194,31 @@ pub async fn spawn<E: Executable>(
         .await
 }
 
+/// The command line that runs `exec` in a terminal.
+///
+/// xdg-terminal-exec comes first: it is where the rest of the system reads the user's choice,
+/// and it knows how each terminal takes a command, `-e` or not. Without it the command of the
+/// Terminal shortcut is used, and `wmde-term` when there is none.
+fn terminal_command(
+    exec: &str,
+    xdg_terminal_exec: bool,
+    terminal_action: impl FnOnce() -> Option<String>,
+) -> String {
+    if xdg_terminal_exec {
+        return format!("xdg-terminal-exec {exec}");
+    }
+
+    let term = terminal_action().unwrap_or_else(|| String::from("wmde-term"));
+    format!("{term} -e {exec}")
+}
+
+fn terminal_action() -> Option<String> {
+    let config = cosmic_settings_config::shortcuts::context().ok()?;
+    cosmic_settings_config::shortcuts::system_actions(&config)
+        .get(&cosmic_settings_config::shortcuts::action::System::Terminal)
+        .cloned()
+}
+
 fn expand_cmdline_arguments<E: Executable>(
     executable: &E,
     action: Option<&str>,
@@ -202,16 +227,11 @@ fn expand_cmdline_arguments<E: Executable>(
     let term_exec;
 
     let exec_str = if executable.is_terminal() {
-        let term = cosmic_settings_config::shortcuts::context()
-            .ok()
-            .and_then(|config| {
-                cosmic_settings_config::shortcuts::system_actions(&config)
-                    .get(&cosmic_settings_config::shortcuts::action::System::Terminal)
-                    .cloned()
-            })
-            .unwrap_or_else(|| String::from("cosmic-term"));
-
-        term_exec = format!("{term} -e {}", executable.exec(action));
+        term_exec = terminal_command(
+            executable.exec(action),
+            which::which("xdg-terminal-exec").is_ok(),
+            terminal_action,
+        );
         &term_exec
     } else {
         executable.exec(action)
@@ -310,4 +330,22 @@ fn expand_cmdline_arguments<E: Executable>(
     }
 
     Some(commands)
+}
+
+#[cfg(test)]
+mod terminal_tests {
+    use super::terminal_command;
+
+    #[test]
+    fn the_system_wide_choice_wins() {
+        let command = terminal_command("htop -d 5", true, || Some("foot".into()));
+        assert_eq!(command, "xdg-terminal-exec htop -d 5");
+    }
+
+    #[test]
+    fn without_it_the_shortcut_decides_and_then_our_terminal() {
+        let command = terminal_command("htop", false, || Some("foot".into()));
+        assert_eq!(command, "foot -e htop");
+        assert_eq!(terminal_command("htop", false, || None), "wmde-term -e htop");
+    }
 }
