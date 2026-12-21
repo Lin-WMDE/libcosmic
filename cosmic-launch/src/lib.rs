@@ -346,6 +346,9 @@ mod terminal_tests {
     fn without_it_the_shortcut_decides_and_then_our_terminal() {
         let command = terminal_command("htop", false, || Some("foot".into()));
         assert_eq!(command, "foot -e htop");
-        assert_eq!(terminal_command("htop", false, || None), "wmde-term -e htop");
+        assert_eq!(
+            terminal_command("htop", false, || None),
+            "wmde-term -e htop"
+        );
     }
 }
