@@ -872,12 +872,13 @@ pub fn mouse_interaction(layout: Layout<'_>, cursor: mouse::Cursor) -> mouse::In
     }
 }
 
+/// WMDE: the most rows a dropdown list in its own popup shows before it scrolls.
+#[cfg(wayland_platform)]
+const POPUP_ROWS: f32 = 16.0;
+
 #[cfg(wayland_platform)]
 /// Returns the current menu widget of a [`Dropdown`].
 #[allow(clippy::too_many_arguments)]
-/// WMDE: the most rows a dropdown list in its own popup shows before it scrolls.
-const POPUP_ROWS: f32 = 16.0;
-
 pub fn menu_widget<
     S: AsRef<str> + Send + Sync + Clone + 'static,
     Message: 'static + std::clone::Clone,
