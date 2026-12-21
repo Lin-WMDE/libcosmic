@@ -57,6 +57,16 @@ pub fn active() -> Theme {
     THEME.lock().unwrap().clone()
 }
 
+/// WMDE: makes `theme` the one [`active`] returns, and so the source of the interface fonts.
+///
+/// The application runtime does this by itself. It is for a program that draws the widgets
+/// without that runtime, like the compositor.
+#[cold]
+#[allow(clippy::missing_panics_doc)]
+pub fn set_active(theme: Theme) {
+    *THEME.lock().unwrap() = theme;
+}
+
 /// Currently-defined theme type.
 #[inline]
 #[allow(clippy::missing_panics_doc)]
