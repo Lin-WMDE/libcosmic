@@ -764,7 +764,7 @@ where
         renderer: &crate::Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let font = self.font.unwrap_or_else(|| renderer.default_font());
+        let font = self.font.unwrap_or_else(crate::font::default);
         if self.dnd_icon {
             let state = tree.state.downcast_mut::<State>();
             let limits = limits.width(Length::Shrink).height(Length::Shrink);
@@ -818,7 +818,8 @@ where
             let size = self.size.unwrap_or_else(|| renderer.default_size().0);
             let line_height = self.line_height;
             let state = tree.state.downcast_mut::<State>();
-            if state.dirty {
+            // WMDE: a new interface font reaches the text of an open window too.
+            if state.dirty || state.value.raw().font() != font {
                 state.dirty = false;
                 let value = if self.is_secure {
                     &self.value.secure()
@@ -932,7 +933,7 @@ where
 
         let text_layout = self.text_layout(layout);
         let mut trailing_icon_layout = None;
-        let font = self.font.unwrap_or_else(|| renderer.default_font());
+        let font = self.font.unwrap_or_else(crate::font::default);
         let size = self.size.unwrap_or_else(|| renderer.default_size().0);
         let line_height = self.line_height;
 
@@ -2707,7 +2708,7 @@ pub fn draw<'a, Message>(
             Text {
                 content: label.to_string(),
                 size: iced::Pixels(size.unwrap_or_else(|| renderer.default_size().0)),
-                font: font.unwrap_or_else(|| renderer.default_font()),
+                font: font.unwrap_or_else(crate::font::default),
                 bounds: label_layout.bounds().size(),
                 align_x: text::Alignment::Left,
                 align_y: alignment::Vertical::Top,
@@ -2747,7 +2748,7 @@ pub fn draw<'a, Message>(
     }
 
     let text = value.to_string();
-    let font = font.unwrap_or_else(|| renderer.default_font());
+    let font = font.unwrap_or_else(crate::font::default);
     let size = size.unwrap_or_else(|| renderer.default_size().0);
     let text_width = state.value.min_width();
     let actual_width = text_width.max(text_bounds.width);
