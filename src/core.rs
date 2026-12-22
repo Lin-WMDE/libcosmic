@@ -26,6 +26,7 @@ pub struct NavBar {
 ///
 /// The variant decides the whole header: what sits on its left, whether it shows the
 /// title, and which window buttons it has. Applications pick a variant, not buttons.
+/// A window of one fixed size goes without the maximize button of its variant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TitleBar {
     /// The application's tabs on the left, no title; minimize, maximize and close.
@@ -35,6 +36,18 @@ pub enum TitleBar {
     /// A centered title; minimize, maximize and close.
     #[default]
     Normal,
+}
+
+impl TitleBar {
+    /// Whether the title bar has a minimize button.
+    pub(crate) fn can_minimize(self) -> bool {
+        self != Self::Dialog
+    }
+
+    /// Whether the title bar has a maximize button, and maximizes on a double click.
+    pub(crate) fn can_maximize(self, fixed_size: bool) -> bool {
+        self != Self::Dialog && !fixed_size
+    }
 }
 
 /// COSMIC-specific settings for windows.
@@ -47,6 +60,9 @@ pub struct Window {
     /// window buttons: `show_close`, `show_maximize` and `show_minimize` are kept for
     /// upstream code but no longer read.
     pub title_bar: TitleBar,
+    /// WMDE: the size limits of the main window leave it one size, so it has nothing to
+    /// maximize to. Taken from [`Settings::size_limits`](crate::app::Settings::size_limits).
+    pub(crate) fixed_size: bool,
     pub use_template: bool,
     pub content_container: bool,
     pub context_is_overlay: bool,
@@ -191,6 +207,7 @@ impl Default for Core {
             window: Window {
                 header_title: String::new(),
                 title_bar: TitleBar::default(),
+                fixed_size: false,
                 use_template: true,
                 content_container: true,
                 context_is_overlay: true,
@@ -734,5 +751,26 @@ impl Core {
             }
         };
         Some(ret)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TitleBar;
+
+    #[test]
+    fn a_window_of_one_size_keeps_minimize_and_loses_maximize() {
+        for title_bar in [TitleBar::Tabs, TitleBar::Normal] {
+            assert!(title_bar.can_minimize());
+            assert!(title_bar.can_maximize(false));
+            assert!(!title_bar.can_maximize(true));
+        }
+    }
+
+    #[test]
+    fn a_dialog_has_neither() {
+        assert!(!TitleBar::Dialog.can_minimize());
+        assert!(!TitleBar::Dialog.can_maximize(false));
+        assert!(!TitleBar::Dialog.can_maximize(true));
     }
 }

@@ -95,6 +95,7 @@ pub(crate) fn iced_settings<App: Application>(
     if max_size != iced::Size::INFINITE {
         window_settings.max_size = Some(max_size);
     }
+    core.window.fixed_size = min_size == max_size;
 
     window_settings.transparent = settings.transparent;
     (iced, (core, flags), window_settings)
@@ -924,13 +925,16 @@ impl<App: Application> ApplicationExt for App {
                         .on_right_click(crate::Action::Cosmic(Action::ShowWindowMenu))
                         .on_close(crate::Action::Cosmic(Action::Close));
 
-                    // WMDE: the variant alone decides the buttons; `show_*` and the global
-                    // show_minimize / show_maximize settings are not consulted.
-                    if title_bar != TitleBar::Dialog {
+                    // WMDE: the variant decides the buttons, and a window of one size has no
+                    // maximize; `show_*` and the global show_minimize / show_maximize settings
+                    // are not consulted.
+                    if title_bar.can_maximize(core.window.fixed_size) {
                         header = header
                             .on_double_click(crate::Action::Cosmic(Action::Maximize))
-                            .on_maximize(crate::Action::Cosmic(Action::Maximize))
-                            .on_minimize(crate::Action::Cosmic(Action::Minimize));
+                            .on_maximize(crate::Action::Cosmic(Action::Maximize));
+                    }
+                    if title_bar.can_minimize() {
+                        header = header.on_minimize(crate::Action::Cosmic(Action::Minimize));
                     }
 
                     if title_bar == TitleBar::Tabs {
