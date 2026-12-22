@@ -2270,10 +2270,9 @@ pub fn update<'a, Message: Clone + 'static>(
         Event::Keyboard(keyboard::Event::KeyReleased { key, .. }) => {
             if state.is_focused() {
                 match key {
-                    keyboard::Key::Character(c) if "v" == c => {
-                        state.is_pasting = None;
-                    }
-                    keyboard::Key::Named(keyboard::key::Named::Insert) => {
+                    // Whichever character it is: V gives another one under a non-Latin layout.
+                    keyboard::Key::Character(_)
+                    | keyboard::Key::Named(keyboard::key::Named::Insert) => {
                         state.is_pasting = None;
                     }
                     keyboard::Key::Named(keyboard::key::Named::Tab)
