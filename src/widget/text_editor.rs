@@ -445,17 +445,62 @@ impl<'a, Message: Clone + 'static> Widget<Message, crate::Theme, crate::Renderer
         ew::<Message>(&self.inner).a11y_nodes(layout, inner_state, cursor)
     }
 
+    // WMDE: with the context menu the editor is a child with a tree of its own, and the id is
+    // the child's. State is kept by name between views: two trees of one name mixed their
+    // states up, and the next view panicked.
     fn id(&self) -> Option<iced_core::widget::Id> {
-        ew::<Message>(&self.inner).id()
+        if self.has_context_menu {
+            None
+        } else {
+            ew::<Message>(&self.inner).id()
+        }
     }
 
     fn set_id(&mut self, id: iced_core::widget::Id) {
-        ew_mut::<Message>(&mut self.inner).set_id(id);
+        if !self.has_context_menu {
+            ew_mut::<Message>(&mut self.inner).set_id(id);
+        }
     }
 }
 
 impl<'a, Message: Clone + 'static> From<TextEditor<'a, Message>> for crate::Element<'a, Message> {
     fn from(editor: TextEditor<'a, Message>) -> Self {
         Self::new(editor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Content, EditorWrapperState, TextEditor};
+    use iced_core::widget::tree::{NAMED, State, Tree};
+
+    #[test]
+    fn an_editor_with_an_id_keeps_its_state_between_views() {
+        for context_menu in [true, false] {
+            let content = Content::new();
+            let view = || -> crate::Element<'_, ()> {
+                TextEditor::new(&content)
+                    .id("message")
+                    .context_menu(context_menu)
+                    .into()
+            };
+
+            let mut tree = Tree::new(view().as_widget());
+            for _ in 0..3 {
+                // As iced does between two views.
+                let named = tree.take_all_named();
+                NAMED.with(|state| *state.borrow_mut() = named);
+                tree.diff(view().as_widget_mut());
+                NAMED.with(|state| state.borrow_mut().clear());
+
+                let editor = if context_menu {
+                    let _ = tree.state.downcast_ref::<EditorWrapperState>();
+                    &tree.children[0]
+                } else {
+                    &tree
+                };
+                assert!(!matches!(editor.state, State::None));
+            }
+        }
     }
 }
