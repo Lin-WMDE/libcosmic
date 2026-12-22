@@ -508,10 +508,10 @@ where
         Task::none()
     }
 
-    /// WMDE: called when F11 is pressed and nothing else took it. Maximizes the main window by
-    /// default, as before; an application with a fullscreen mode of its own overrides it.
+    /// WMDE: called when F11 is pressed and no widget took it. Does nothing by default: the key
+    /// is the application's, which either overrides this or binds F11 as any other shortcut.
     fn on_fullscreen(&mut self) -> Task<Self::Message> {
-        self.core().toggle_maximize(None)
+        Task::none()
     }
 
     /// Called when a window is resized.
