@@ -136,10 +136,12 @@ where
     }
     if let Some(msg) = on_visible_toggle {
         input.trailing_icon(
+            // WMDE: an eye to show the password and a crossed one to hide it. Upstream's names
+            // draw these only in its own icon theme: elsewhere the first is a page with a gear.
             crate::widget::icon::from_name(if hidden {
-                "document-properties-symbolic"
+                "view-reveal-symbolic"
             } else {
-                "image-red-eye-symbolic"
+                "view-conceal-symbolic"
             })
             .size(16)
             .apply(crate::widget::button::custom)
