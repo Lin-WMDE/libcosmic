@@ -51,9 +51,6 @@
 pub use iced::widget::{Canvas, canvas};
 
 #[doc(inline)]
-pub use iced::widget::{Checkbox, checkbox};
-
-#[doc(inline)]
 pub use iced::widget::{Column, column};
 
 #[doc(inline)]
@@ -124,6 +121,11 @@ pub mod calendar;
 pub use calendar::{Calendar, calendar};
 
 pub mod card;
+
+// WMDE: iced's own, except for the font of the label.
+pub mod checkbox;
+#[doc(inline)]
+pub use checkbox::{Checkbox, checkbox};
 
 pub mod color_picker;
 #[doc(inline)]
