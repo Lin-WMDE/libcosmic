@@ -30,7 +30,6 @@ use crate::widget::{container, id_container, menu, nav_bar, popover, space};
 use apply::Apply;
 use iced::{Length, Subscription, theme, window};
 pub use settings::Settings;
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -39,8 +38,6 @@ pub(crate) fn iced_settings<App: Application>(
     settings: Settings,
     flags: App::Flags,
 ) -> (iced::Settings, (Core, App::Flags), iced::window::Settings) {
-    preload_fonts();
-
     let mut core = Core::default();
     core.debug = settings.debug;
     core.set_scale_factor(settings.scale_factor);
@@ -1082,25 +1079,4 @@ impl<App: Application> ApplicationExt for App {
         let view_element: Element<_> = popover.into();
         view_element.debug(core.debug)
     }
-}
-
-const EMBEDDED_FONTS: &[&[u8]] = &[
-    include_bytes!("../../res/open-sans/OpenSans-Light.ttf"),
-    include_bytes!("../../res/open-sans/OpenSans-Regular.ttf"),
-    include_bytes!("../../res/open-sans/OpenSans-Semibold.ttf"),
-    include_bytes!("../../res/open-sans/OpenSans-Bold.ttf"),
-    include_bytes!("../../res/open-sans/OpenSans-ExtraBold.ttf"),
-    include_bytes!("../../res/noto/NotoSansMono-Regular.ttf"),
-    include_bytes!("../../res/noto/NotoSansMono-Bold.ttf"),
-];
-
-#[cold]
-fn preload_fonts() {
-    let mut font_system = iced::advanced::graphics::text::font_system()
-        .write()
-        .unwrap();
-
-    EMBEDDED_FONTS
-        .iter()
-        .for_each(move |font| font_system.load_font(Cow::Borrowed(font)));
 }
