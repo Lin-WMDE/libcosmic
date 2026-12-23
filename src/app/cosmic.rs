@@ -905,21 +905,10 @@ impl<T: Application> Cosmic<T> {
                 }
             }
 
-            // `gain_focus` does nothing on Wayland. The press on the main window earns an
-            // activation token instead, and the dialog window is activated with it.
             #[cfg(all(wayland_platform, target_os = "linux"))]
             Action::DialogFocus => {
-                use iced_winit::platform_specific::commands::activation;
-
-                let core = self.app.core();
-                if let Some(id) = core.dialog_window {
-                    return activation::request_token(
-                        Some(T::APP_ID.to_owned()),
-                        core.main_window_id(),
-                    )
-                    .then(move |token| {
-                        token.map_or_else(Task::none, |token| activation::activate(id, token))
-                    });
+                if let Some(id) = self.app.core().dialog_window {
+                    return iced::window::gain_focus(id);
                 }
             }
 

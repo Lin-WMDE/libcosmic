@@ -31,7 +31,14 @@ impl<'a, Message: 'static + Clone> Warning<'a, Message> {
 
     /// A custom button that has the desired default spacing and padding.
     pub fn into_widget(self) -> widget::Container<'a, Message, crate::Theme, Renderer> {
-        let label = widget::container(crate::widget::text(self.message)).width(Length::Fill);
+        // The colour is on the text itself: a container between it and the outer one resets the
+        // inherited colour.
+        let label = crate::widget::text(self.message)
+            .class(theme::Text::Custom(|theme| iced_core::widget::text::Style {
+                color: Some(theme.cosmic().warning.on.into()),
+                ..Default::default()
+            }))
+            .width(Length::Fill);
 
         let close_button = icon::from_name("window-close-symbolic")
             .size(16)
