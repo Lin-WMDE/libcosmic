@@ -96,6 +96,7 @@ pub use iced_core::widget::{Id, Operation, Widget};
 pub mod alert;
 #[doc(inline)]
 pub use alert::{Alert, alert};
+pub(crate) mod uncaptured_keys;
 
 pub mod aspect_ratio;
 

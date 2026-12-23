@@ -15,11 +15,10 @@
 
 use super::window_type::{WindowAction, WindowType, dialog_view};
 use super::{Action, Application};
+use crate::widget::popover::modal_captures;
+use crate::widget::uncaptured_keys::UncapturedKeys;
 use crate::{Apply, Core, Element};
-use iced::{Length, Size, window};
-use iced_core::event::Event;
-use iced_core::widget::{Operation, Tree};
-use iced_core::{Clipboard, Layout, Rectangle, Shell, Vector, Widget, layout, mouse, overlay};
+use iced::{Length, window};
 use std::sync::LazyLock;
 
 /// Whether dialogs go back to the card over the main window; see the module docs.
@@ -101,169 +100,14 @@ pub(crate) fn view<App: Application>(
                 _ => Action::CloseRequested(id),
             })
         },
-        ModalKeys {
-            content: dialog.into(),
-        },
+        // The key presses nothing in the dialog took are captured, as a modal popover does for
+        // its popup: they arrive at the application with this window's id, and its shortcuts
+        // and type-to-search would run behind the dialog.
+        UncapturedKeys::new(dialog, |event, shell| {
+            if modal_captures(event) {
+                shell.capture_event();
+            }
+        }),
         max_size,
     )
-}
-
-/// Captures the key presses nothing in the dialog took, as a modal popover does for its
-/// popup ([`crate::widget::popover::modal_captures`]): the dialog's keys arrive at the
-/// application with this window's id, and its shortcuts and type-to-search would run
-/// behind the dialog.
-struct ModalKeys<'a, Message> {
-    content: Element<'a, Message>,
-}
-
-impl<Message> Widget<Message, crate::Theme, crate::Renderer> for ModalKeys<'_, Message> {
-    fn children(&self) -> Vec<Tree> {
-        vec![Tree::new(&self.content)]
-    }
-
-    fn diff(&mut self, tree: &mut Tree) {
-        tree.diff_children(std::slice::from_mut(&mut self.content));
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.content.as_widget().size()
-    }
-
-    fn layout(
-        &mut self,
-        tree: &mut Tree,
-        renderer: &crate::Renderer,
-        limits: &layout::Limits,
-    ) -> layout::Node {
-        self.content
-            .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits)
-    }
-
-    fn operate(
-        &mut self,
-        tree: &mut Tree,
-        layout: Layout<'_>,
-        renderer: &crate::Renderer,
-        operation: &mut dyn Operation,
-    ) {
-        self.content
-            .as_widget_mut()
-            .operate(&mut tree.children[0], layout, renderer, operation);
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut Tree,
-        event: &Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &crate::Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        self.content.as_widget_mut().update(
-            &mut tree.children[0],
-            event,
-            layout,
-            cursor,
-            renderer,
-            clipboard,
-            shell,
-            viewport,
-        );
-
-        if !shell.is_event_captured() && crate::widget::popover::modal_captures(event) {
-            shell.capture_event();
-        }
-    }
-
-    fn mouse_interaction(
-        &self,
-        tree: &Tree,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-        renderer: &crate::Renderer,
-    ) -> mouse::Interaction {
-        self.content.as_widget().mouse_interaction(
-            &tree.children[0],
-            layout,
-            cursor,
-            viewport,
-            renderer,
-        )
-    }
-
-    fn draw(
-        &self,
-        tree: &Tree,
-        renderer: &mut crate::Renderer,
-        theme: &crate::Theme,
-        style: &iced_core::renderer::Style,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-    ) {
-        self.content.as_widget().draw(
-            &tree.children[0],
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            viewport,
-        );
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut Tree,
-        layout: Layout<'b>,
-        renderer: &crate::Renderer,
-        viewport: &Rectangle,
-        translation: Vector,
-    ) -> Option<overlay::Element<'b, Message, crate::Theme, crate::Renderer>> {
-        self.content.as_widget_mut().overlay(
-            &mut tree.children[0],
-            layout,
-            renderer,
-            viewport,
-            translation,
-        )
-    }
-
-    fn drag_destinations(
-        &self,
-        tree: &Tree,
-        layout: Layout<'_>,
-        renderer: &crate::Renderer,
-        dnd_rectangles: &mut iced_core::clipboard::DndDestinationRectangles,
-    ) {
-        self.content.as_widget().drag_destinations(
-            &tree.children[0],
-            layout,
-            renderer,
-            dnd_rectangles,
-        );
-    }
-
-    #[cfg(feature = "a11y")]
-    fn a11y_nodes(
-        &self,
-        layout: Layout<'_>,
-        tree: &Tree,
-        cursor: mouse::Cursor,
-    ) -> iced_accessibility::A11yTree {
-        self.content
-            .as_widget()
-            .a11y_nodes(layout, &tree.children[0], cursor)
-    }
-}
-
-impl<'a, Message: 'a> From<ModalKeys<'a, Message>> for Element<'a, Message> {
-    fn from(keys: ModalKeys<'a, Message>) -> Self {
-        Element::new(keys)
-    }
 }
