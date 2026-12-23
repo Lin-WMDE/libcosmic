@@ -1,7 +1,8 @@
 // Copyright 2025 System76 <info@system76.com>
 // SPDX-License-Identifier: MPL-2.0
 
-//! Standard shapes for the secondary windows an application opens.
+//! Standard shapes for the secondary windows an application opens. Replaced by
+//! [`WindowType`](super::WindowType), and kept until every application has moved.
 //!
 //! A preset answers the two questions every extra toplevel has to answer the same way:
 //! what [`window::Settings`] it opens with, and what frame it draws around its content.
@@ -22,6 +23,8 @@
 //! )
 //! ```
 
+#![allow(deprecated)]
+
 use crate::{Apply, Core, Element};
 use iced::{Length, Size, window};
 use std::borrow::Cow;
@@ -31,6 +34,7 @@ use std::borrow::Cow;
 /// Every preset uses client side decorations. Server side ones would hand the chrome to
 /// the compositor, which decorates every window alike: it has no way to know a window is
 /// not resizable, and xdg-decoration gives a client no way to ask for fewer buttons.
+#[deprecated(note = "use WindowType")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WindowPreset {
     /// A fixed size window that cannot be resized, for dialogs such as About or a
@@ -136,27 +140,11 @@ impl WindowPreset {
     }
 }
 
-/// The frame a client-decorated secondary window draws around its header and content: the
-/// window background, and the 1px border and corner radius the compositor would otherwise
-/// have drawn. Pair it with `padding(1)`.
-///
-/// [`WindowPreset::view`] uses it; a window that sizes itself to its content (and so cannot
-/// fill a preset's fixed size) builds the same frame from this and [`Chrome::header`].
+/// The frame of a client-decorated secondary window.
+#[deprecated(note = "WindowType::view draws it")]
 #[must_use]
 pub fn frame_class() -> crate::theme::Container<'static> {
-    let window_corner_radius = crate::theme::active().cosmic().radius_s();
-
-    crate::theme::Container::custom(move |theme| crate::widget::container::Style {
-        background: Some(iced::Background::Color(
-            theme.cosmic().background(theme.transparent).base.into(),
-        )),
-        border: iced::Border {
-            color: theme.cosmic().bg_divider().into(),
-            width: 1.0,
-            radius: window_corner_radius.into(),
-        },
-        ..Default::default()
-    })
+    super::window_type::frame_class()
 }
 
 /// Messages a framed window's header bar emits, and which title bar it is.
@@ -172,6 +160,7 @@ pub fn frame_class() -> crate::theme::Container<'static> {
 ///
 /// [`TitleBar::Dialog`]: crate::core::TitleBar::Dialog
 /// [`TitleBar::Normal`]: crate::core::TitleBar::Normal
+#[deprecated(note = "use WindowType, whose view draws the title bar")]
 pub struct Chrome<'a, Message> {
     title: Cow<'a, str>,
     on_close: Message,

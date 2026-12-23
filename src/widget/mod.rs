@@ -96,6 +96,10 @@ pub use text_editor::TextEditor;
 #[doc(inline)]
 pub use iced_core::widget::{Id, Operation, Widget};
 
+pub mod alert;
+#[doc(inline)]
+pub use alert::{Alert, alert};
+
 pub mod aspect_ratio;
 
 #[cfg(feature = "autosize")]

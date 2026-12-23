@@ -13,11 +13,13 @@ pub(crate) mod about_window;
 #[cfg(all(wayland_platform, target_os = "linux"))]
 pub(crate) mod dialog_window;
 use cosmic_config::CosmicConfigEntry;
-#[cfg(feature = "winit")]
 pub mod window_preset;
+pub mod window_type;
+#[allow(deprecated)]
 pub use crate::core::TitleBar;
-#[cfg(feature = "winit")]
+#[allow(deprecated)]
 pub use window_preset::{Chrome, WindowPreset, frame_class};
+pub use window_type::{Template, WindowAction, WindowSize, WindowType};
 pub mod context_drawer;
 pub use context_drawer::{ContextDrawer, context_drawer};
 use iced::application::BootFn;
@@ -95,7 +97,16 @@ pub(crate) fn iced_settings<App: Application>(
     if max_size != iced::Size::INFINITE {
         window_settings.max_size = Some(max_size);
     }
-    core.window.fixed_size = min_size == max_size;
+    // WMDE: the type of the main window. It brings its size along; settings that name only a
+    // size keep it, and the type follows from it.
+    core.window.window_type = if let Some(window_type) = settings.window_type {
+        window_type.apply_size(&mut window_settings);
+        core.set_window_width(window_settings.size.width);
+        core.set_window_height(window_settings.size.height);
+        window_type
+    } else {
+        WindowType::from_limits(settings.size, settings.size_limits)
+    };
 
     window_settings.transparent = settings.transparent;
     (iced, (core, flags), window_settings)
@@ -879,8 +890,9 @@ impl<App: Application> ApplicationExt for App {
         };
 
         // WMDE: the strip under the title bar - the nav bar toggle, then whatever the
-        // application packs there. The tabs title bar has none: its tabs are its strip.
-        let strip = (core.window.show_headerbar && core.window.title_bar != TitleBar::Tabs)
+        // application packs there. A window with tabs has none: its tabs are its strip.
+        let window_type = core.window.effective_type();
+        let strip = (core.window.show_headerbar && !window_type.has_tabs())
             .then(|| {
                 let mut elements: Vec<Element<'_, crate::Action<Self::Message>>> = Vec::new();
                 if self.nav_model().is_some() {
@@ -916,7 +928,6 @@ impl<App: Application> ApplicationExt for App {
         let view_column =
             crate::widget::column::with_capacity(2).push_maybe(if core.window.show_headerbar {
                 Some({
-                    let title_bar = core.window.title_bar;
                     let mut header = crate::widget::header_bar()
                         .focused(focused)
                         .maximized(maximized)
@@ -925,24 +936,23 @@ impl<App: Application> ApplicationExt for App {
                         .on_right_click(crate::Action::Cosmic(Action::ShowWindowMenu))
                         .on_close(crate::Action::Cosmic(Action::Close));
 
-                    // WMDE: the variant decides the buttons, and a window of one size has no
-                    // maximize; `show_*` and the global show_minimize / show_maximize settings
-                    // are not consulted.
-                    if title_bar.can_maximize(core.window.fixed_size) {
+                    // WMDE: the window type decides the buttons; `show_*` and the global
+                    // show_minimize / show_maximize settings are not consulted.
+                    if window_type.can_maximize() {
                         header = header
                             .on_double_click(crate::Action::Cosmic(Action::Maximize))
                             .on_maximize(crate::Action::Cosmic(Action::Maximize));
                     }
-                    if title_bar.can_minimize() {
+                    if window_type.can_minimize() {
                         header = header.on_minimize(crate::Action::Cosmic(Action::Minimize));
                     }
 
-                    if title_bar == TitleBar::Tabs {
+                    if window_type.has_tabs() {
                         for element in self.header_start() {
                             header = header.start(element.map(crate::Action::App));
                         }
                     } else {
-                        // WMDE: every title bar but Tabs shows a title. An application that
+                        // WMDE: every window but one with tabs shows a title. An application that
                         // sets no header title gets its window title, the one the taskbar
                         // shows.
                         let title = if core.window.header_title.is_empty() {

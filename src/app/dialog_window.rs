@@ -13,7 +13,7 @@
 //! `WMDE_DIALOG_OVERLAY=1` in the environment brings the card over the main window back,
 //! a way around a dialog that breaks in a window of its own without a rebuild.
 
-use super::window_preset::{Chrome, WindowPreset, frame_class};
+use super::window_type::{WindowAction, WindowType, dialog_view};
 use super::{Action, Application};
 use crate::{Apply, Core, Element};
 use iced::{Length, Size, window};
@@ -21,10 +21,6 @@ use iced_core::event::Event;
 use iced_core::widget::{Operation, Tree};
 use iced_core::{Clipboard, Layout, Rectangle, Shell, Vector, Widget, layout, mouse, overlay};
 use std::sync::LazyLock;
-
-/// Size the window opens at, before it fits itself to the dialog: a dialog card of the
-/// default width in the window frame.
-const INITIAL_SIZE: Size = Size::new(572.0, 240.0);
 
 /// Whether dialogs go back to the card over the main window; see the module docs.
 static OVERLAY: LazyLock<bool> =
@@ -53,9 +49,7 @@ pub(crate) fn title<App: Application>(app: &App) -> String {
 
 /// Settings for the dialog window of an application whose main window is `parent`.
 pub(crate) fn settings(application_id: &str, parent: Option<window::Id>) -> window::Settings {
-    // The preset's size is only where the window starts: `autosize` in `view` sets the
-    // size, and the equal minimum and maximum with it.
-    let mut settings = WindowPreset::dialog(INITIAL_SIZE).settings(application_id);
+    let mut settings = WindowType::Dialog.settings(application_id);
     // A close goes to the application, as Cancel: see `Action::CloseRequested`.
     settings.exit_on_close_request = false;
     // A modal child of the main window: the compositor centres it on its parent when it maps.
@@ -82,13 +76,6 @@ pub(crate) fn view<App: Application>(
         return crate::widget::space::horizontal().into();
     };
 
-    let header = Chrome::dialog(
-        core.title.get(&id).map_or("", String::as_str),
-        crate::Action::Cosmic(Action::CloseRequested(id)),
-        crate::Action::Cosmic(Action::DialogDrag),
-    )
-    .header(core, id);
-
     // A dialog asking to fill gets its own size instead: there is no window to fill yet.
     let dialog = crate::widget::id_container(
         dialog.map(crate::Action::App),
@@ -98,33 +85,27 @@ pub(crate) fn view<App: Application>(
     .width(Length::Shrink)
     .height(Length::Shrink);
 
-    // Shrink, not the Fill the title bar would make it: the title bar then takes the
-    // dialog's width rather than all the room `autosize` offers.
-    let content = crate::widget::column::with_capacity(2)
-        .push(header)
-        .push(dialog)
-        .width(Length::Shrink)
-        .height(Length::Shrink)
-        .apply(crate::widget::container)
-        .padding(1)
-        .class(frame_class());
-
     // No more room than the card had over the main window, so a dialog that fills a
     // scrollable cannot grow past what it showed there.
     let bounds = core.window_size();
-    let mut sized = crate::widget::autosize::autosize(
-        ModalKeys {
-            content: content.into(),
-        },
-        iced_core::id::Id::new("COSMIC_dialog_window"),
-    )
-    .min_width(1.)
-    .min_height(1.);
-    if bounds.width > 0. && bounds.height > 0. {
-        sized = sized.max_width(bounds.width).max_height(bounds.height);
-    }
+    let max_size = (bounds.width > 0. && bounds.height > 0.).then_some(bounds);
 
-    sized.into()
+    dialog_view(
+        core,
+        id,
+        core.title.get(&id).map_or("", String::as_str),
+        |action| {
+            crate::Action::Cosmic(match action {
+                WindowAction::Drag => Action::DialogDrag,
+                // A dialog has no other button.
+                _ => Action::CloseRequested(id),
+            })
+        },
+        ModalKeys {
+            content: dialog.into(),
+        },
+        max_size,
+    )
 }
 
 /// Captures the key presses nothing in the dialog took, as a modal popover does for its

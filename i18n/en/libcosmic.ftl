@@ -1,6 +1,9 @@
 # Context Drawer
 close = Close
 
+# Alert
+ok = OK
+
 # About
 about = About
 about-app = About { $name }

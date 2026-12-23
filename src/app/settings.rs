@@ -3,6 +3,7 @@
 
 //! Configure a new COSMIC application.
 
+use super::WindowType;
 use crate::Theme;
 use iced_core::Font;
 use iced_core::layout::Limits;
@@ -68,6 +69,10 @@ pub struct Settings {
 
     /// Whether the application should act as a daemon
     pub(crate) is_daemon: bool,
+
+    /// WMDE: the type of the main window.
+    #[setters(skip)]
+    pub(crate) window_type: Option<WindowType>,
 }
 
 impl Settings {
@@ -84,6 +89,16 @@ impl Settings {
     pub fn default_icon_theme(mut self, value: impl Into<String>) -> Self {
         let value: String = value.into();
         self.default_icon_theme = if value.is_empty() { None } else { Some(value) };
+        self
+    }
+
+    /// WMDE: the type of the main window: its size, whether it is resizable, and the buttons
+    /// of its title bar. It wins over `size`, `size_limits` and `resizable`.
+    ///
+    /// Without it the main window is a normal one of that size, resizable unless the limits
+    /// leave it one size.
+    pub fn window_type(mut self, window_type: impl Into<WindowType>) -> Self {
+        self.window_type = Some(window_type.into());
         self
     }
 }
@@ -116,6 +131,7 @@ impl Default for Settings {
             transparent: true,
             exit_on_close: true,
             is_daemon: true,
+            window_type: None,
         }
     }
 }

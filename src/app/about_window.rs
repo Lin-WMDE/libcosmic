@@ -7,19 +7,18 @@
 //! the about widget themselves. The window is dispatched before
 //! [`super::Application::view_window`], so applications never see its id.
 
-use super::window_preset::{Chrome, WindowPreset};
+use super::{Template, WindowAction, WindowType};
 use crate::{Apply, Core, Element, fl};
-use iced::{Alignment, Length, Size, window};
+use iced::{Alignment, Length, window};
 
-/// Shape of the About window.
-const PRESET: WindowPreset = WindowPreset::dialog(Size::new(480.0, 600.0));
+const WINDOW: WindowType = WindowType::Template(Template::About);
 
 /// Widest the content may get, matching the context drawer's cap.
 const CONTENT_MAX_WIDTH: f32 = 480.0;
 
 /// Settings for the About window of an application.
 pub(crate) fn settings(application_id: &str) -> window::Settings {
-    PRESET.settings(application_id)
+    WINDOW.settings(application_id)
 }
 
 /// Title of the About window.
@@ -57,15 +56,17 @@ pub(crate) fn view<M: Clone + 'static>(core: &Core) -> Element<'_, crate::Action
     .apply(crate::widget::scrollable)
     .height(Length::Fill);
 
-    // The dialog title bar: the window has one size, so nothing to minimize or maximize.
-    PRESET.view(
+    WINDOW.view(
         core,
         id,
-        Chrome::dialog(
-            core.title.get(&id).map_or("", String::as_str),
-            crate::Action::Cosmic(super::Action::AboutClose),
-            crate::Action::Cosmic(super::Action::AboutDrag),
-        ),
+        core.title.get(&id).map_or("", String::as_str),
+        |action| {
+            crate::Action::Cosmic(match action {
+                WindowAction::Drag => super::Action::AboutDrag,
+                // The template has no other button.
+                _ => super::Action::AboutClose,
+            })
+        },
         content,
     )
 }

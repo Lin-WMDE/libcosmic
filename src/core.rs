@@ -22,32 +22,17 @@ pub struct NavBar {
     toggled_condensed: bool,
 }
 
-/// WMDE: the only three title bars a window may carry.
-///
-/// The variant decides the whole header: what sits on its left, whether it shows the
-/// title, and which window buttons it has. Applications pick a variant, not buttons.
-/// A window of one fixed size goes without the maximize button of its variant.
+/// WMDE: replaced by [`WindowType`](crate::app::WindowType).
+#[deprecated(note = "give the main window a type: app::Settings::window_type")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TitleBar {
-    /// The application's tabs on the left, no title; minimize, maximize and close.
+    /// Tabs and every button.
     Tabs,
-    /// A centered title and a close button.
+    /// A title and a close button.
     Dialog,
-    /// A centered title; minimize, maximize and close.
+    /// Whatever the window type has.
     #[default]
     Normal,
-}
-
-impl TitleBar {
-    /// Whether the title bar has a minimize button.
-    pub(crate) fn can_minimize(self) -> bool {
-        self != Self::Dialog
-    }
-
-    /// Whether the title bar has a maximize button, and maximizes on a double click.
-    pub(crate) fn can_maximize(self, fixed_size: bool) -> bool {
-        self != Self::Dialog && !fixed_size
-    }
 }
 
 /// COSMIC-specific settings for windows.
@@ -56,13 +41,16 @@ impl TitleBar {
 pub struct Window {
     /// Label to display as header bar title.
     pub header_title: String,
-    /// WMDE: which of the three title bars the main window carries. It alone decides the
-    /// window buttons: `show_close`, `show_maximize` and `show_minimize` are kept for
-    /// upstream code but no longer read.
+    /// WMDE: the type of the main window, which alone decides the window buttons:
+    /// `show_close`, `show_maximize` and `show_minimize` are kept for upstream code but no
+    /// longer read. Taken from [`Settings`](crate::app::Settings::window_type); an application
+    /// that opens its main window itself sets it here.
+    #[cfg(feature = "winit")]
+    pub window_type: crate::app::WindowType,
+    /// WMDE: replaced by the type of the window.
+    #[deprecated(note = "give the main window a type: app::Settings::window_type")]
+    #[allow(deprecated)]
     pub title_bar: TitleBar,
-    /// WMDE: the size limits of the main window leave it one size, so it has nothing to
-    /// maximize to. Taken from [`Settings::size_limits`](crate::app::Settings::size_limits).
-    pub(crate) fixed_size: bool,
     pub use_template: bool,
     pub content_container: bool,
     pub context_is_overlay: bool,
@@ -81,6 +69,22 @@ pub struct Window {
     pub nav_bar_flush: bool,
     height: f32,
     width: f32,
+}
+
+#[cfg(feature = "winit")]
+impl Window {
+    /// WMDE: the type of the main window, an old `title_bar` in the application included.
+    #[allow(deprecated)]
+    pub(crate) fn effective_type(&self) -> crate::app::WindowType {
+        use crate::app::{Template, WindowType};
+
+        let size = self.window_type.size();
+        match self.title_bar {
+            TitleBar::Tabs => WindowType::tabs(size, size),
+            TitleBar::Dialog => Template::Progress { size }.into(),
+            TitleBar::Normal => self.window_type,
+        }
+    }
 }
 
 #[bitflags]
@@ -206,8 +210,10 @@ impl Default for Core {
                 .unwrap_or_default(),
             window: Window {
                 header_title: String::new(),
+                #[cfg(feature = "winit")]
+                window_type: crate::app::WindowType::default(),
+                #[allow(deprecated)]
                 title_bar: TitleBar::default(),
-                fixed_size: false,
                 use_template: true,
                 content_container: true,
                 context_is_overlay: true,
@@ -569,6 +575,25 @@ impl Core {
         crate::command::drag(id)
     }
 
+    /// WMDE: does what the title bar of the window `id` asked for. An application with a
+    /// question before a close answers [`WindowAction::Close`](crate::app::WindowAction::Close)
+    /// itself.
+    #[cfg(feature = "winit")]
+    pub fn window_action<M: Send + 'static>(
+        &self,
+        id: window::Id,
+        action: crate::app::WindowAction,
+    ) -> crate::app::Task<M> {
+        use crate::app::WindowAction;
+
+        match action {
+            WindowAction::Close => window::close(id),
+            WindowAction::Drag => self.drag(Some(id)),
+            WindowAction::Minimize => self.minimize(Some(id)),
+            WindowAction::Maximize => self.toggle_maximize(Some(id)),
+        }
+    }
+
     #[cfg(feature = "winit")]
     pub fn maximize<M: Send + 'static>(
         &self,
@@ -751,26 +776,5 @@ impl Core {
             }
         };
         Some(ret)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::TitleBar;
-
-    #[test]
-    fn a_window_of_one_size_keeps_minimize_and_loses_maximize() {
-        for title_bar in [TitleBar::Tabs, TitleBar::Normal] {
-            assert!(title_bar.can_minimize());
-            assert!(title_bar.can_maximize(false));
-            assert!(!title_bar.can_maximize(true));
-        }
-    }
-
-    #[test]
-    fn a_dialog_has_neither() {
-        assert!(!TitleBar::Dialog.can_minimize());
-        assert!(!TitleBar::Dialog.can_maximize(false));
-        assert!(!TitleBar::Dialog.can_maximize(true));
     }
 }

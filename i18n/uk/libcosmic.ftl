@@ -1,5 +1,7 @@
 # Context Drawer
 close = Закрити
+# Alert
+ok = Гаразд
 # About
 about = Про програму
 about-app = Про { $name }
