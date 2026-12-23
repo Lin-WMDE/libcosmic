@@ -1025,6 +1025,9 @@ impl<App: Application> ApplicationExt for App {
                                 .into(),
                                 ..Default::default()
                             },
+                            // Square corners, so the fill can end on whole pixels: a maximized
+                            // window has no frame to cover a half-filled edge.
+                            snap: maximized,
                             ..Default::default()
                         }
                     })),

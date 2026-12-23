@@ -62,6 +62,8 @@ pub struct Window {
     pub show_maximize: bool,
     pub show_minimize: bool,
     pub is_maximized: bool,
+    /// WMDE: `is_maximized` is set for a fullscreen window too, and this tells the two apart.
+    pub(crate) is_fullscreen: bool,
     pub border_padding: Option<u16>,
     /// WMDE: the nav bar starts at the window's left edge, without the border padding, for a
     /// sidebar whose rows reach that edge themselves (`wmde_sidebar`). Off by default: a nav
@@ -225,6 +227,7 @@ impl Default for Core {
                 show_minimize: true,
                 show_window_menu: false,
                 is_maximized: false,
+                is_fullscreen: false,
                 height: 0.,
                 width: 0.,
                 border_padding: None,

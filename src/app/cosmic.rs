@@ -596,7 +596,11 @@ where
             style
         } else {
             let theme = THEME.lock().unwrap();
-            if self.app.core().window.is_maximized && !theme.cosmic().frosted_maximized_apps {
+            let core = self.app.core();
+            // WMDE: a maximized window shows the backdrop under its title bar as any other does. A
+            // fullscreen one gets none from the compositor, so it keeps a background of its own.
+            let backdrop = core.backdrop() && !core.window.is_fullscreen;
+            if core.window.is_maximized && !backdrop && !theme.cosmic().frosted_maximized_apps {
                 crate::style::iced::application::style(theme.borrow())
             } else {
                 theme::Style {
@@ -957,6 +961,8 @@ impl<T: Application> Cosmic<T> {
                     );
                     self.app.core_mut().window.is_maximized =
                         state.intersects(WindowState::MAXIMIZED | WindowState::FULLSCREEN);
+                    self.app.core_mut().window.is_fullscreen =
+                        state.contains(WindowState::FULLSCREEN);
                 }
                 {
                     use iced_winit::platform_specific::commands::corner_radius::corner_radius;
