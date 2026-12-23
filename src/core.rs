@@ -22,19 +22,6 @@ pub struct NavBar {
     toggled_condensed: bool,
 }
 
-/// WMDE: replaced by [`WindowType`](crate::app::WindowType).
-#[deprecated(note = "give the main window a type: app::Settings::window_type")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TitleBar {
-    /// Tabs and every button.
-    Tabs,
-    /// A title and a close button.
-    Dialog,
-    /// Whatever the window type has.
-    #[default]
-    Normal,
-}
-
 /// COSMIC-specific settings for windows.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone)]
@@ -47,10 +34,6 @@ pub struct Window {
     /// that opens its main window itself sets it here.
     #[cfg(feature = "winit")]
     pub window_type: crate::app::WindowType,
-    /// WMDE: replaced by the type of the window.
-    #[deprecated(note = "give the main window a type: app::Settings::window_type")]
-    #[allow(deprecated)]
-    pub title_bar: TitleBar,
     pub use_template: bool,
     pub content_container: bool,
     pub context_is_overlay: bool,
@@ -71,22 +54,6 @@ pub struct Window {
     pub nav_bar_flush: bool,
     height: f32,
     width: f32,
-}
-
-#[cfg(feature = "winit")]
-impl Window {
-    /// WMDE: the type of the main window, an old `title_bar` in the application included.
-    #[allow(deprecated)]
-    pub(crate) fn effective_type(&self) -> crate::app::WindowType {
-        use crate::app::{Template, WindowType};
-
-        let size = self.window_type.size();
-        match self.title_bar {
-            TitleBar::Tabs => WindowType::tabs(size, size),
-            TitleBar::Dialog => Template::Progress { size }.into(),
-            TitleBar::Normal => self.window_type,
-        }
-    }
 }
 
 #[bitflags]
@@ -214,8 +181,6 @@ impl Default for Core {
                 header_title: String::new(),
                 #[cfg(feature = "winit")]
                 window_type: crate::app::WindowType::default(),
-                #[allow(deprecated)]
-                title_bar: TitleBar::default(),
                 use_template: true,
                 content_container: true,
                 context_is_overlay: true,

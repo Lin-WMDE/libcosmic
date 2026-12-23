@@ -437,7 +437,7 @@ pub(crate) fn dialog_view<'a, Message: Clone + 'static>(
 /// The frame a client-decorated secondary window draws around its title bar and content: the
 /// window background, and the 1px border and corner radius the compositor would otherwise
 /// have drawn. Paired with `padding(1)`.
-pub(super) fn frame_class() -> crate::theme::Container<'static> {
+fn frame_class() -> crate::theme::Container<'static> {
     let window_corner_radius = crate::theme::active().cosmic().radius_s();
 
     crate::theme::Container::custom(move |theme| crate::widget::container::Style {

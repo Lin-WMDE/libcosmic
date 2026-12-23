@@ -13,12 +13,7 @@ pub(crate) mod about_window;
 #[cfg(all(wayland_platform, target_os = "linux"))]
 pub(crate) mod dialog_window;
 use cosmic_config::CosmicConfigEntry;
-pub mod window_preset;
 pub mod window_type;
-#[allow(deprecated)]
-pub use crate::core::TitleBar;
-#[allow(deprecated)]
-pub use window_preset::{Chrome, WindowPreset, frame_class};
 pub use window_type::{Template, WindowAction, WindowSize, WindowType};
 pub mod context_drawer;
 pub use context_drawer::{ContextDrawer, context_drawer};
@@ -414,7 +409,7 @@ where
 
     /// Attaches elements to the start section of the header.
     ///
-    /// WMDE: drawn only by the [`TitleBar::Tabs`] title bar, where it holds the tabs.
+    /// WMDE: drawn only in a [`WindowType::Tabs`] window, where it holds the tabs.
     fn header_start(&self) -> Vec<Element<'_, Self::Message>> {
         Vec::new()
     }
@@ -437,9 +432,9 @@ where
     /// WMDE: elements for the strip under the title bar - a menu bar, a search field.
     ///
     /// The title bar itself carries only the title and the window buttons, so whatever an
-    /// application used to pack into it goes here. Drawn under the [`TitleBar::Normal`] and
-    /// [`TitleBar::Dialog`] title bars, after the nav bar toggle; the strip is left out when
-    /// both are absent.
+    /// application used to pack into it goes here. Drawn under the title bar of every window
+    /// but a [`WindowType::Tabs`] one, after the nav bar toggle; the strip is left out when both
+    /// are absent.
     fn header_strip(&self) -> Vec<Element<'_, Self::Message>> {
         Vec::new()
     }
@@ -891,7 +886,7 @@ impl<App: Application> ApplicationExt for App {
 
         // WMDE: the strip under the title bar - the nav bar toggle, then whatever the
         // application packs there. A window with tabs has none: its tabs are its strip.
-        let window_type = core.window.effective_type();
+        let window_type = core.window.window_type;
         let strip = (core.window.show_headerbar && !window_type.has_tabs())
             .then(|| {
                 let mut elements: Vec<Element<'_, crate::Action<Self::Message>>> = Vec::new();
