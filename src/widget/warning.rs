@@ -34,9 +34,11 @@ impl<'a, Message: 'static + Clone> Warning<'a, Message> {
         // The colour is on the text itself: a container between it and the outer one resets the
         // inherited colour.
         let label = crate::widget::text(self.message)
-            .class(theme::Text::Custom(|theme| iced_core::widget::text::Style {
-                color: Some(theme.cosmic().warning.on.into()),
-                ..Default::default()
+            .class(theme::Text::Custom(|theme| {
+                iced_core::widget::text::Style {
+                    color: Some(theme.cosmic().warning.on.into()),
+                    ..Default::default()
+                }
             }))
             .width(Length::Fill);
 
