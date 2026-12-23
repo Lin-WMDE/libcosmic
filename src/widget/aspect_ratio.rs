@@ -3,7 +3,7 @@
 use iced::Size;
 use iced::widget::Container;
 use iced_core::event::Event;
-use iced_core::widget::Tree;
+use iced_core::widget::{Tree, tree};
 use iced_core::{
     Alignment, Clipboard, Element, Layout, Length, Padding, Rectangle, Shell, Vector, Widget,
     layout, mouse, overlay, renderer,
@@ -156,6 +156,14 @@ impl<Message, Renderer> Widget<Message, crate::Theme, Renderer>
 where
     Renderer: iced_core::Renderer,
 {
+    fn tag(&self) -> tree::Tag {
+        self.container.tag()
+    }
+
+    fn state(&self) -> tree::State {
+        self.container.state()
+    }
+
     fn children(&self) -> Vec<Tree> {
         self.container.children()
     }
@@ -178,7 +186,8 @@ where
             self.constrain_limits(limits.min()),
             self.constrain_limits(limits.max()),
         );
-        // The tree is the container's already: `children` and `diff` hand it the container.
+        // The tree is the container's already: `tag`, `state`, `children` and `diff` come from
+        // it.
         self.container.layout(tree, renderer, &custom_limits)
     }
 
@@ -282,5 +291,30 @@ where
         column: AspectRatio<'a, Message, Renderer>,
     ) -> Element<'a, Message, crate::Theme, Renderer> {
         Element::new(column)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::aspect_ratio_container;
+    use crate::Element;
+    use crate::widget::{button, text};
+    use iced_core::widget::Tree;
+
+    /// The container keeps no state of its own and hands out its content's: without the tag
+    /// and the state a button inside panics on its first event.
+    #[test]
+    fn the_tree_is_the_contents() {
+        let button = || button::custom(text("")).on_press(());
+        let content: Element<'_, ()> = button().into();
+        let wrapped: Element<'_, ()> = aspect_ratio_container(button(), 1.0).into();
+        let (content, wrapped) = (Tree::new(&content), Tree::new(&wrapped));
+
+        assert_eq!(wrapped.tag, content.tag);
+        assert!(matches!(
+            wrapped.state,
+            iced_core::widget::tree::State::Some(_)
+        ));
+        assert_eq!(wrapped.children.len(), content.children.len());
     }
 }
