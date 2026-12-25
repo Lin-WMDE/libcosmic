@@ -19,9 +19,10 @@ pub(crate) fn building_for_window() -> bool {
     IN_WINDOW.with(std::cell::Cell::get)
 }
 
-/// WMDE: builds, through `f`, a dialog that is shown in a window of its own.
+/// WMDE: builds, through `f`, a dialog that is shown in a window of its own. The dialog has to
+/// become an `Element` inside `f`.
 #[cfg(all(wayland_platform, target_os = "linux"))]
-pub(crate) fn in_window<R>(f: impl FnOnce() -> R) -> R {
+pub fn in_window<R>(f: impl FnOnce() -> R) -> R {
     let before = IN_WINDOW.with(|flag| flag.replace(true));
     let result = f();
     IN_WINDOW.with(|flag| flag.set(before));
