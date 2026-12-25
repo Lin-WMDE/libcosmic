@@ -343,8 +343,7 @@ impl Theme {
     #[cold]
     fn backup_non_cosmic_css(path: &Path, cosmic_css: &Path) -> io::Result<()> {
         if !Self::is_cosmic_css(path, cosmic_css)?.unwrap_or(true) {
-            let backup_path = path.with_extension("css.bak");
-            fs::rename(path, &backup_path)?;
+            fs::rename(path, free_backup_path(path))?;
         }
         Ok(())
     }
@@ -374,6 +373,21 @@ impl Theme {
         }
         Ok(Some(false))
     }
+}
+
+/// WMDE: where the user's `gtk.css` is kept: `gtk.css.bak`, or the first of `gtk.css.bak.1`,
+/// `gtk.css.bak.2` and so on that is free, so that no earlier copy is lost.
+fn free_backup_path(path: &Path) -> PathBuf {
+    let backup = path.with_extension("css.bak");
+    // A dangling link is a copy too, `exists` would not see it.
+    let taken = |path: &Path| fs::symlink_metadata(path).is_ok();
+    if !taken(&backup) {
+        return backup;
+    }
+    (1..)
+        .map(|n| path.with_extension(format!("css.bak.{n}")))
+        .find(|path| !taken(path))
+        .unwrap_or(backup)
 }
 
 /// Writes `content` to `dir/name` through a temporary file, so that GTK never reads half a file.
@@ -488,6 +502,27 @@ fn color_css(prefix: &str, c_3: Srgba) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Turning the theme for GTK on over a `gtk.css` of the user's again keeps both copies.
+    #[test]
+    fn a_second_backup_keeps_the_first() {
+        let dir = std::env::temp_dir().join(format!("wmde-gtk-backup-{}", std::process::id()));
+        let cosmic_css = dir.join("wmde");
+        fs::create_dir_all(&cosmic_css).unwrap();
+        let css = dir.join("gtk.css");
+
+        for text in ["first", "second", "third"] {
+            fs::write(&css, text).unwrap();
+            Theme::backup_non_cosmic_css(&css, &cosmic_css).unwrap();
+            assert!(!css.exists());
+        }
+
+        let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap();
+        assert_eq!(read("gtk.css.bak"), "first");
+        assert_eq!(read("gtk.css.bak.1"), "second");
+        assert_eq!(read("gtk.css.bak.2"), "third");
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// The libadwaita rules come first, as CSS takes an `@import` only before anything else,
     /// and without the theme the GTK 4 file is the colours alone.
