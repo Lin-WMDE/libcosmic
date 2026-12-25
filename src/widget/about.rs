@@ -151,6 +151,7 @@ pub fn about<'a, Message: Clone + 'static>(
         about.author.as_ref().map(|a| widget::text::body(a).into()),
         about.version.as_ref().map(|v| {
             widget::button::standard(v)
+                .class(version_badge())
                 .apply(widget::container)
                 .padding([space_xxs, 0, 0, 0])
                 .into()
@@ -192,4 +193,41 @@ pub fn about<'a, Message: Clone + 'static>(
         .width(Length::Fill)
         .align_x(Alignment::Center)
         .into()
+}
+
+/// WMDE: the version only looks like a button and is never pressed. It is a label, so it must
+/// not look switched off.
+fn version_badge() -> crate::theme::Button {
+    fn style(theme: &crate::Theme) -> widget::button::Style {
+        use widget::button::Catalog;
+
+        widget::button::Style {
+            text_color: None,
+            ..theme.disabled(&crate::theme::Button::Standard)
+        }
+    }
+
+    crate::theme::Button::Custom {
+        active: Box::new(|_, theme| style(theme)),
+        disabled: Box::new(style),
+        hovered: Box::new(|_, theme| style(theme)),
+        pressed: Box::new(|_, theme| style(theme)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Theme;
+    use widget::button::Catalog;
+
+    #[test]
+    fn the_version_is_as_bright_as_the_text_around_it() {
+        for theme in [Theme::dark(), Theme::light()] {
+            let badge = theme.disabled(&version_badge());
+            let button = theme.disabled(&crate::theme::Button::Standard);
+            assert_eq!(badge.text_color, None);
+            assert_eq!(badge.background, button.background);
+        }
+    }
 }
