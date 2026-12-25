@@ -595,12 +595,36 @@ impl Context {
     }
 }
 
+/// WMDE: an applet's stderr is a pipe the panel reads. Once the panel is gone, reporting the
+/// broken connection panics, because `eprintln!` in wayland-backend has nowhere to write, and
+/// with `panic = "abort"` every applet left a core dump. Nobody can read a message by then, so
+/// the applet just leaves, without the exit handlers: they would run while its other threads do.
+fn exit_with_the_panel() {
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let mut stderr = libc::pollfd {
+            fd: libc::STDERR_FILENO,
+            events: 0,
+            revents: 0,
+        };
+        // SAFETY: one descriptor, which outlives the call; no wait.
+        let closed =
+            unsafe { libc::poll(&mut stderr, 1, 0) } > 0 && stderr.revents & libc::POLLERR != 0;
+        if closed {
+            // SAFETY: ends the process at once and runs nothing of it.
+            unsafe { libc::_exit(1) }
+        }
+        report(info);
+    }));
+}
+
 /// Launch the application with the given settings.
 ///
 /// # Errors
 ///
 /// Returns error on application failure.
 pub fn run<App: Application>(flags: App::Flags) -> iced::Result {
+    exit_with_the_panel();
     if let Some(fd) = std::env::var("X_PRIVILEGED_WAYLAND_SOCKET")
         .ok()
         .and_then(|fd| fd.parse::<std::os::fd::RawFd>().ok())

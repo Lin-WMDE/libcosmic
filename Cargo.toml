@@ -41,6 +41,7 @@ applet = [
     "cosmic-panel-config",
     "ron",
     "multi-window",
+    "dep:libc",
     "dep:rustix",
 ]
 applet-token = ["applet"]
