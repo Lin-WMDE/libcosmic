@@ -583,6 +583,32 @@ impl<'b, Message: Clone + 'static> Menu<'b, Message> {
         state.reset();
     }
 
+    /// Whether the item under the cursor opens a submenu.
+    fn is_over_submenu(&self, state: &super::menu_bar::MenuBarStateInner, cursor: Point) -> bool {
+        let over = |ms: &MenuState| ms.menu_bounds.children_bounds.contains(cursor);
+        let depth = if self.is_overlay {
+            state.menu_states.iter().rposition(over)
+        } else {
+            state
+                .menu_states
+                .get(self.depth)
+                .filter(|ms| over(ms))
+                .map(|_| self.depth)
+        };
+        let Some((depth, index)) = depth.and_then(|d| Some((d, state.menu_states[d].index?)))
+        else {
+            return false;
+        };
+        let Some((root, path)) = state.active_root.get(..=depth).and_then(<[_]>::split_first)
+        else {
+            return false;
+        };
+        path.iter()
+            .try_fold(&self.menu_roots[*root], |mt, i| mt.children.get(*i))
+            .and_then(|mt| mt.children.get(index))
+            .is_some_and(|item| !item.children.is_empty())
+    }
+
     /// Close the innermost open menu, see [`close_innermost`].
     /// Used when pressing `esc`.
     fn close(
@@ -729,12 +755,14 @@ impl<'b, Message: Clone + 'static> Menu<'b, Message> {
                             .iter()
                             .any(|ms| ms.menu_bounds.check_bounds.contains(overlay_cursor));
                         let mut needs_reset = false;
+                        // a click on an item with a submenu leaves the submenu open
                         needs_reset |= self.close_condition.click_inside
                             && is_inside
                             && matches!(
                                 event,
                                 Mouse(ButtonReleased(Left)) | Touch(FingerLifted { .. })
-                            );
+                            )
+                            && !self.is_over_submenu(state, overlay_cursor);
 
                         needs_reset |= self.close_condition.click_outside && !is_inside;
 
@@ -744,7 +772,8 @@ impl<'b, Message: Clone + 'static> Menu<'b, Message> {
                     }
 
                     // close all menus when clicking inside the menu bar
-                    if self.bar_bounds.contains(overlay_cursor) {
+                    // the bar is in another window than a popup, its bounds mean nothing here
+                    if self.is_overlay && self.bar_bounds.contains(overlay_cursor) {
                         state.reset();
                     }
                 });
@@ -1967,9 +1996,8 @@ mod tests {
 
     const LONG: &str = "A label that is much longer than the others";
 
-    /// The items of a menu bar are measured with the widget state of their own menu.
-    #[test]
-    fn a_menu_longer_than_the_first_one_opens() {
+    /// A bar of two menus, the first one shorter, with the second one open.
+    fn second_menu(is_overlay: bool, renderer: &crate::Renderer) -> Menu<'static, ()> {
         let binds = HashMap::new();
         let root = |entries| {
             MenuTree::with_children(
@@ -1988,14 +2016,14 @@ mod tests {
             ]),
         ];
         roots.iter_mut().for_each(MenuTree::set_index);
-        let state = MenuBarState::default();
-        state.inner.with_data_mut(|state| {
+        let tree = MenuBarState::default();
+        tree.inner.with_data_mut(|state| {
             state.open = true;
             super::super::menu_bar::menu_roots_diff(&mut roots, &mut state.tree);
         });
         let bounds = |x| Rectangle::new(Point::new(x, 0.0), Size::new(50.0, 24.0));
         let mut menu = Menu {
-            tree: state.clone(),
+            tree,
             menu_roots: Cow::Owned(roots),
             bounds_expand: 0,
             menu_overlays_parent: false,
@@ -2013,49 +2041,97 @@ mod tests {
             path_highlight: None,
             style: Cow::Owned(<crate::Theme as StyleSheet>::Style::default()),
             position: Point::ORIGIN,
-            is_overlay: false,
+            is_overlay,
             window_id: window::Id::RESERVED,
             depth: 0,
             on_surface_action: None,
         };
+        let (bar, mut messages) = (menu.bar_bounds, Vec::new());
+        init_root_menu(
+            &mut menu,
+            renderer,
+            &mut Shell::new(&mut messages),
+            Point::new(60.0, 10.0),
+            VIEW,
+            Vector::ZERO,
+            bar,
+            0.0,
+        );
+        menu
+    }
+
+    const VIEW: Size = Size::new(800.0, 600.0);
+
+    /// The items of a menu bar are measured with the widget state of their own menu.
+    #[test]
+    fn a_menu_longer_than_the_first_one_opens() {
         let renderer = renderer();
-        let mut messages = Vec::new();
-        let mut shell = Shell::new(&mut messages);
-        let mut open = |menu: &mut Menu<'_, ()>, popup: bool| {
-            let (cursor, view, bar) = (
-                Point::new(60.0, 10.0),
-                Size::new(800.0, 600.0),
-                menu.bar_bounds,
-            );
-            let init = if popup {
-                init_root_popup_menu
-            } else {
-                init_root_menu
-            };
-            init(
-                menu,
-                &renderer,
-                &mut shell,
-                cursor,
-                view,
-                Vector::ZERO,
-                bar,
-                0.0,
-            );
+        let mut menu = second_menu(false, &renderer);
+        let sizes = |menu: &Menu<'_, ()>, depth: usize| {
+            menu.tree
+                .inner
+                .with_data(|state| state.menu_states[depth].menu_bounds.child_sizes.len())
         };
-        open(&mut menu, false);
-        state.inner.with_data(|state| {
-            assert_eq!(state.active_root, [1]);
-            assert_eq!(state.menu_states[0].menu_bounds.child_sizes.len(), 3);
-        });
+        assert_eq!(sizes(&menu, 0), 3);
         // The submenu has a popup of its own.
-        state.inner.with_data_mut(|state| state.active_root.push(2));
-        menu.root_bounds_list.push(bounds(100.0));
-        menu.depth = 1;
-        open(&mut menu, true);
-        state.inner.with_data(|state| {
-            assert_eq!(state.menu_states[1].menu_bounds.child_sizes.len(), 1);
+        menu.tree.inner.with_data_mut(|state| {
+            assert_eq!(state.active_root, [1]);
+            state.active_root.push(2);
         });
+        menu.root_bounds_list.push(menu.bar_bounds);
+        menu.depth = 1;
+        let (bar, mut messages) = (menu.bar_bounds, Vec::new());
+        init_root_popup_menu(
+            &mut menu,
+            &renderer,
+            &mut Shell::new(&mut messages),
+            Point::ORIGIN,
+            VIEW,
+            Vector::ZERO,
+            bar,
+            0.0,
+        );
+        assert_eq!(sizes(&menu, 1), 1);
+    }
+
+    /// Clicks an item of the second menu and tells whether the menu is still open.
+    fn stays_open_after_click(is_overlay: bool, item: usize) -> bool {
+        let renderer = renderer();
+        let mut menu = second_menu(is_overlay, &renderer);
+        if !is_overlay {
+            // In the coordinates of the popup the bounds of the bar can fall on any item.
+            menu.bar_bounds = Rectangle::new(Point::ORIGIN, VIEW);
+        }
+        let at = menu.tree.inner.with_data(|state| {
+            let bounds = &state.menu_states[0].menu_bounds;
+            let y = bounds.child_positions[item] + bounds.child_sizes[item].height / 2.0;
+            bounds.children_bounds.position() + Vector::new(20.0, y)
+        });
+        for event in [
+            mouse::Event::CursorMoved { position: at },
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            let node = menu.layout(&renderer, Limits::new(Size::ZERO, VIEW));
+            let mut messages = Vec::new();
+            menu.update(
+                &event::Event::Mouse(event),
+                Layout::new(&node),
+                Cursor::Available(at),
+                &renderer,
+                &mut iced_core::clipboard::Null,
+                &mut Shell::new(&mut messages),
+            );
+        }
+        menu.tree.inner.with_data(|state| state.open)
+    }
+
+    #[test]
+    fn a_click_on_an_item_with_a_submenu_keeps_the_menu() {
+        for is_overlay in [false, true] {
+            assert!(!stays_open_after_click(is_overlay, 0), "{is_overlay}");
+            assert!(stays_open_after_click(is_overlay, 2), "{is_overlay}");
+        }
     }
 
     #[test]
