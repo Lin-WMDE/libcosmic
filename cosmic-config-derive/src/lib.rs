@@ -137,6 +137,14 @@ fn impl_cosmic_config_entry_macro(ast: &syn::DeriveInput) -> TokenStream {
                             }
                             self.#field_name = value;
                         },
+                        // WMDE: a key that is gone means the default, as `get_entry` reads it.
+                        Err(e) if !e.is_err() => {
+                            let value = Self::default().#field_name;
+                            if self.#field_name != value {
+                                keys.push(stringify!(#field_name));
+                            }
+                            self.#field_name = value;
+                        }
                         Err(e) => errors.push(e),
                     }
                 }
@@ -151,6 +159,14 @@ fn impl_cosmic_config_entry_macro(ast: &syn::DeriveInput) -> TokenStream {
                             }
                             self.#field_name = value;
                         },
+                        // WMDE: a key that is gone means the default, as `get_entry` reads it.
+                        Err(e) if !e.is_err() => {
+                            let value = Self::default().#field_name;
+                            if self.#field_name != value {
+                                keys.push(stringify!(#field_name));
+                            }
+                            self.#field_name = value;
+                        }
                         Err(e) => errors.push(e),
                     }
                 }
