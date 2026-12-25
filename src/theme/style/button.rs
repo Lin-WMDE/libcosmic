@@ -155,9 +155,17 @@ pub fn appearance(
             if !matches!(style, Button::Standard) {
                 appearance.text_color = text;
                 appearance.icon_color = icon;
-            } else if hc {
-                appearance.border_color = style_component.border.into();
-                appearance.border_width = 1.;
+            } else {
+                // WMDE: the label takes the colour of the text around it, except on a button
+                // that cannot be pressed.
+                if disabled {
+                    appearance.text_color = text;
+                    appearance.icon_color = icon;
+                }
+                if hc {
+                    appearance.border_color = style_component.border.into();
+                    appearance.border_width = 1.;
+                }
             }
         }
 
@@ -432,5 +440,34 @@ impl Catalog for crate::Theme {
 
     fn selection_background(&self) -> Background {
         Background::Color(self.cosmic().primary(self.transparent).base.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Theme;
+
+    /// The label of a standard button is drawn in the colour of the text around it, which
+    /// has no word for "cannot be pressed": only the button knows.
+    #[test]
+    fn a_disabled_standard_button_dims_its_label() {
+        for theme in [
+            Theme::dark(),
+            Theme::light(),
+            Theme::dark_hc(),
+            Theme::light_hc(),
+        ] {
+            let style = Button::Standard;
+            let dimmed = Some(Color::from(theme.cosmic().button.on_disabled));
+
+            let disabled = Catalog::disabled(&theme, &style);
+            assert_eq!(disabled.text_color, dimmed);
+            assert_eq!(disabled.icon_color, dimmed);
+            assert_eq!(
+                Catalog::active(&theme, false, false, &style).text_color,
+                None
+            );
+        }
     }
 }
