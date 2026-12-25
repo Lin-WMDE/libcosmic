@@ -66,7 +66,7 @@ impl<Message: Clone + 'static> MenuTree<Message> {
         }
     }
 
-    /// Sets the width of the menu tree.
+    /// Sets the width limit of the menu tree.
     /// See [`ItemWidth`]
     ///
     /// [`ItemWidth`]:`super::ItemWidth`
@@ -147,6 +147,8 @@ pub const ICON_SIZE: u16 = 16;
 pub const ICON_GAP: f32 = 5.0;
 /// Height of a separator block: 3 + 1 px line + 3
 pub const DIVIDER_HEIGHT: f32 = 7.0;
+/// Least room between the label and the key hint or the submenu arrow
+const TRAILING_GAP: f32 = 24.0;
 /// Size of the submenu arrow
 pub const ARROW_SIZE: u16 = 12;
 /// Corner radius of a menu surface
@@ -188,6 +190,12 @@ pub fn icon_column<'a, Message: 'a>(
         .push(slot)
         .push(widget::space::horizontal().width(Length::Fixed(ICON_GAP)))
         .align_y(Alignment::Center)
+        .into()
+}
+
+fn trailing_gap<'a, Message: 'a>() -> crate::Element<'a, Message> {
+    widget::space::horizontal()
+        .width(Length::Fixed(TRAILING_GAP))
         .into()
 }
 
@@ -380,7 +388,7 @@ fn entry_tree<
         .min_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.cmp(b)))
         .map_or_else(String::new, ToString::to_string);
 
-    let mut items: Vec<crate::Element<'static, Message>> = Vec::with_capacity(4);
+    let mut items: Vec<crate::Element<'static, Message>> = Vec::with_capacity(5);
 
     // A check mark takes the icon's place, as in the Windows menu
     let lead: Option<crate::Element<'static, Message>> = if checked == Some(true) {
@@ -405,13 +413,16 @@ fn entry_tree<
     let ellipsize =
         iced_core::text::Ellipsize::Middle(iced_core::text::EllipsizeHeightLimit::Lines(1));
     items.push(widget::text(label.into()).ellipsize(ellipsize).into());
-    items.push(widget::space::horizontal().into());
-    items.push(
-        widget::text(key)
-            .class(key_class)
-            .ellipsize(ellipsize)
-            .into(),
-    );
+    if !key.is_empty() {
+        items.push(trailing_gap());
+        items.push(widget::space::horizontal().into());
+        items.push(
+            widget::text(key)
+                .class(key_class)
+                .ellipsize(ellipsize)
+                .into(),
+        );
+    }
 
     let mut button = menu_button(items);
     if enabled {
@@ -488,6 +499,7 @@ pub fn menu_items<
                                         iced_core::text::EllipsizeHeightLimit::Lines(1),
                                     ))
                                     .into(),
+                                trailing_gap(),
                                 widget::space::horizontal().into(),
                                 submenu_arrow(),
                             ])

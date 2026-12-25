@@ -59,7 +59,7 @@ pub struct ContextMenu<'a, Message> {
     context_menu: Option<Vec<menu::Tree<Message>>>,
     pub window_id: window::Id,
     pub close_on_escape: bool,
-    /// Width of each menu item, and therefore of the menu.
+    /// Width limit of the menu and its submenus, see [`ItemWidth`].
     pub item_width: ItemWidth,
     /// Emitted when the menu opens, so the application can mark what was right-clicked.
     #[setters(strip_option)]

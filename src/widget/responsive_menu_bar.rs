@@ -22,21 +22,7 @@ pub struct ResponsiveMenuBar {
 impl Default for ResponsiveMenuBar {
     fn default() -> ResponsiveMenuBar {
         ResponsiveMenuBar {
-            collapsed_item_width: {
-                #[cfg(wayland_platform)]
-                if matches!(
-                    crate::app::cosmic::WINDOWING_SYSTEM.get(),
-                    Some(crate::app::cosmic::WindowingSystem::Wayland)
-                ) {
-                    ItemWidth::Static(150)
-                } else {
-                    ItemWidth::Static(84)
-                }
-                #[cfg(not(wayland_platform))]
-                {
-                    ItemWidth::Static(84)
-                }
-            },
+            collapsed_item_width: ItemWidth::Static(240),
             item_width: ItemWidth::Uniform(150),
             item_height: ItemHeight::Dynamic(20),
             spacing: 0.,
@@ -45,7 +31,7 @@ impl Default for ResponsiveMenuBar {
 }
 
 impl ResponsiveMenuBar {
-    /// Set the item width
+    /// Set the width limit of the menus, see [`ItemWidth`]
     #[must_use]
     pub fn item_width(mut self, item_width: ItemWidth) -> Self {
         self.item_width = item_width;

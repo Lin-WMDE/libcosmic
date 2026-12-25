@@ -33,18 +33,21 @@ pub struct CloseCondition {
     pub click_inside: bool,
 }
 
-/// The width of an item
+/// The width limit of a menu. A menu is as wide as its longest item, at least
+/// [`MENU_MIN_WIDTH`] and at most the value here; a longer label is ellipsized.
 #[derive(Debug, Clone, Copy)]
 pub enum ItemWidth {
-    /// Use uniform width
+    /// The same limit for every menu
     Uniform(u16),
-    /// Static tries to use the width value of each menu(menu tree with children),
-    /// the widths of items(menu tree with empty children) will be the same as the menu they're in,
+    /// Static tries to use the width value of each menu(menu tree with children) as its limit,
     /// if that value is None,
     /// the default value will be used instead,
     /// which is the value of the Static variant
     Static(u16),
 }
+
+/// The narrowest a menu gets
+const MENU_MIN_WIDTH: f32 = 120.0;
 
 /// The height of an item
 #[derive(Debug, Clone, Copy)]
@@ -1749,12 +1752,34 @@ fn get_children_layout<Message>(
     item_height: ItemHeight,
     tree: &mut [Tree],
 ) -> (Size, Vec<f32>, Vec<Size>) {
-    // The item width is the menu width; items sit inside the menu padding
-    let menu_width = match item_width {
+    // Items sit inside the menu padding
+    let max_width = match item_width {
         ItemWidth::Uniform(u) => f32::from(u),
         ItemWidth::Static(s) => f32::from(menu_tree.width.unwrap_or(s)),
-    };
-    let width = (menu_width - 2.0 * MENU_PADDING).max(0.0);
+    } - 2.0 * MENU_PADDING;
+    // Items fill the menu, so their own width shows only under compressed limits. Rounded up,
+    // for a fraction of a pixel less would ellipsize the longest label.
+    let limits = Limits::with_compression(
+        Size::ZERO,
+        Size::new(max_width.max(0.0), f32::MAX),
+        Size::new(true, false),
+    );
+    let width = menu_tree
+        .children
+        .iter()
+        .map(|mt| {
+            mt.item.element.with_data_mut(|w| {
+                w.as_widget_mut()
+                    .layout(&mut tree[mt.index], renderer, &limits)
+                    .size()
+                    .width
+            })
+        })
+        .fold(MENU_MIN_WIDTH - 2.0 * MENU_PADDING, f32::max)
+        .ceil()
+        .min(max_width)
+        .max(0.0);
+    let menu_width = width + 2.0 * MENU_PADDING;
 
     let child_sizes: Vec<Size> = match item_height {
         ItemHeight::Uniform(u) => {
@@ -1885,4 +1910,86 @@ fn search_bound(
         index = left;
     }
     index
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widget::menu::{Action, Item, KeyBind, items, key_bind::Modifier};
+    use iced_core::keyboard::Key;
+    use std::collections::HashMap;
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Test {
+        Short,
+        Keyed,
+    }
+
+    impl Action for Test {
+        type Message = ();
+
+        fn message(&self) {}
+    }
+
+    fn width(entries: Vec<Item<Test, &'static str>>, limit: u16) -> f32 {
+        let renderer = <crate::Renderer as iced_core::renderer::Headless>::new(
+            iced_core::Font::DEFAULT,
+            iced_core::Pixels(12.0),
+            Some("tiny-skia"),
+        );
+        let renderer = iced_futures::futures::executor::block_on(renderer).unwrap();
+        let binds = HashMap::from([(
+            KeyBind {
+                modifiers: vec![Modifier::Ctrl, Modifier::Shift],
+                key: Key::Character("d".into()),
+            },
+            Test::Keyed,
+        )]);
+        let mut root = MenuTree::with_children(
+            crate::widget::RcElementWrapper::new(crate::Element::from(super::super::root("Menu"))),
+            items(&binds, entries),
+        );
+        root.set_index();
+        let mut trees = super::super::menu_bar::menu_roots_children(std::slice::from_ref(&root));
+        get_children_layout(
+            &root,
+            &renderer,
+            ItemWidth::Uniform(limit),
+            ItemHeight::Dynamic(20),
+            &mut trees[0].children,
+        )
+        .0
+        .width
+    }
+
+    const LONG: &str = "A label that is much longer than the others";
+
+    #[test]
+    fn a_menu_is_as_wide_as_its_longest_item() {
+        let long = width(vec![Item::Button(LONG, None, Test::Short)], 600);
+        assert!(long > MENU_MIN_WIDTH && long < 600.0, "{long}");
+        let both = vec![
+            Item::Button("Copy", None, Test::Short),
+            Item::Divider,
+            Item::Button(LONG, None, Test::Short),
+        ];
+        assert_eq!(width(both, 600), long);
+        // The key hint and the submenu arrow take room of their own.
+        assert!(width(vec![Item::Button(LONG, None, Test::Keyed)], 600) > long + 24.0);
+        assert!(width(vec![Item::Folder(LONG, vec![])], 600) > long + 24.0);
+    }
+
+    #[test]
+    fn the_width_of_a_menu_has_limits() {
+        assert_eq!(
+            width(vec![Item::Button("Cut", None, Test::Short)], 600),
+            MENU_MIN_WIDTH
+        );
+        assert_eq!(
+            width(vec![Item::Button(LONG, None, Test::Keyed)], 150),
+            150.0
+        );
+        // A limit under the minimum still holds.
+        assert_eq!(width(vec![Item::Button(LONG, None, Test::Short)], 80), 80.0);
+    }
 }
