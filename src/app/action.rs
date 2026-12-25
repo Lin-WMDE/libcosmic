@@ -80,6 +80,10 @@ pub enum Action {
     ToolkitConfig(CosmicTk),
     /// Window focus lost
     Unfocus(iced::window::Id),
+    /// WMDE: names a window of the application. A file dialog has a `Core` of its own, and this
+    /// is how its title gets to the one the runtime asks.
+    #[cfg(feature = "multi-window")]
+    WindowTitle(iced::window::Id, String),
     /// Windowing system initialized
     WindowingSystemInitialized,
     /// Blur support enabled

@@ -1168,6 +1168,11 @@ impl<T: Application> Cosmic<T> {
                 self.app.core_mut().set_scale_factor(factor);
             }
 
+            #[cfg(feature = "multi-window")]
+            Action::WindowTitle(id, title) => {
+                self.app.core_mut().title.insert(id, title);
+            }
+
             Action::Close => {
                 return match self.app.on_app_exit() {
                     Some(message) => self.app.update(message),
