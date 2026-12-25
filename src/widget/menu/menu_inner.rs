@@ -1269,7 +1269,7 @@ pub(crate) fn init_root_menu<Message: Clone>(
                     &aod,
                     menu.bounds_expand,
                     root_bounds,
-                    &mut state.tree.children[0].children,
+                    &mut state.tree.children[i].children,
                     menu.is_overlay,
                 );
                 state.active_root.push(i);
@@ -1340,8 +1340,7 @@ pub(super) fn init_root_popup_menu<Message>(
             &aod,
             menu.bounds_expand,
             root_bounds,
-            // TODO how to select the tree for the popup
-            &mut state.tree.children[0].children,
+            &mut state.tree.children[active_roots[0]].children,
             menu.is_overlay,
         );
 
@@ -1931,13 +1930,17 @@ mod tests {
         fn message(&self) {}
     }
 
-    fn width(entries: Vec<Item<Test, &'static str>>, limit: u16) -> f32 {
+    fn renderer() -> crate::Renderer {
         let renderer = <crate::Renderer as iced_core::renderer::Headless>::new(
             iced_core::Font::DEFAULT,
             iced_core::Pixels(12.0),
             Some("tiny-skia"),
         );
-        let renderer = iced_futures::futures::executor::block_on(renderer).unwrap();
+        iced_futures::futures::executor::block_on(renderer).unwrap()
+    }
+
+    fn width(entries: Vec<Item<Test, &'static str>>, limit: u16) -> f32 {
+        let renderer = renderer();
         let binds = HashMap::from([(
             KeyBind {
                 modifiers: vec![Modifier::Ctrl, Modifier::Shift],
@@ -1963,6 +1966,97 @@ mod tests {
     }
 
     const LONG: &str = "A label that is much longer than the others";
+
+    /// The items of a menu bar are measured with the widget state of their own menu.
+    #[test]
+    fn a_menu_longer_than_the_first_one_opens() {
+        let binds = HashMap::new();
+        let root = |entries| {
+            MenuTree::with_children(
+                crate::widget::RcElementWrapper::new(crate::Element::from(super::super::root(
+                    "Menu",
+                ))),
+                items(&binds, entries),
+            )
+        };
+        let mut roots = vec![
+            root(vec![Item::Button("Copy", None, Test::Short)]),
+            root(vec![
+                Item::Button("Repository", None, Test::Short),
+                Item::Divider,
+                Item::Folder("More", vec![Item::Button(LONG, None, Test::Short)]),
+            ]),
+        ];
+        roots.iter_mut().for_each(MenuTree::set_index);
+        let state = MenuBarState::default();
+        state.inner.with_data_mut(|state| {
+            state.open = true;
+            super::super::menu_bar::menu_roots_diff(&mut roots, &mut state.tree);
+        });
+        let bounds = |x| Rectangle::new(Point::new(x, 0.0), Size::new(50.0, 24.0));
+        let mut menu = Menu {
+            tree: state.clone(),
+            menu_roots: Cow::Owned(roots),
+            bounds_expand: 0,
+            menu_overlays_parent: false,
+            close_condition: CloseCondition {
+                leave: false,
+                click_outside: true,
+                click_inside: true,
+            },
+            item_width: ItemWidth::Uniform(600),
+            item_height: ItemHeight::Dynamic(20),
+            bar_bounds: Rectangle::new(Point::ORIGIN, Size::new(100.0, 24.0)),
+            main_offset: 0,
+            cross_offset: 0,
+            root_bounds_list: vec![bounds(0.0), bounds(50.0)],
+            path_highlight: None,
+            style: Cow::Owned(<crate::Theme as StyleSheet>::Style::default()),
+            position: Point::ORIGIN,
+            is_overlay: false,
+            window_id: window::Id::RESERVED,
+            depth: 0,
+            on_surface_action: None,
+        };
+        let renderer = renderer();
+        let mut messages = Vec::new();
+        let mut shell = Shell::new(&mut messages);
+        let mut open = |menu: &mut Menu<'_, ()>, popup: bool| {
+            let (cursor, view, bar) = (
+                Point::new(60.0, 10.0),
+                Size::new(800.0, 600.0),
+                menu.bar_bounds,
+            );
+            let init = if popup {
+                init_root_popup_menu
+            } else {
+                init_root_menu
+            };
+            init(
+                menu,
+                &renderer,
+                &mut shell,
+                cursor,
+                view,
+                Vector::ZERO,
+                bar,
+                0.0,
+            );
+        };
+        open(&mut menu, false);
+        state.inner.with_data(|state| {
+            assert_eq!(state.active_root, [1]);
+            assert_eq!(state.menu_states[0].menu_bounds.child_sizes.len(), 3);
+        });
+        // The submenu has a popup of its own.
+        state.inner.with_data_mut(|state| state.active_root.push(2));
+        menu.root_bounds_list.push(bounds(100.0));
+        menu.depth = 1;
+        open(&mut menu, true);
+        state.inner.with_data(|state| {
+            assert_eq!(state.menu_states[1].menu_bounds.child_sizes.len(), 1);
+        });
+    }
 
     #[test]
     fn a_menu_is_as_wide_as_its_longest_item() {
